@@ -1,6 +1,3 @@
-import uuid
-from uuid import UUID
-
 from langchain_core.messages import SystemMessage
 from ping_and_ring.config import settings
 from ping_and_ring.agent.prompts.system_prompts import INTENT_CLASSIFIER
@@ -27,7 +24,7 @@ class IntentClassifier:
         structured_llm = self.llm.with_structured_output(IntentClassification)
         
         # Classify the intent of the latest message using the structured LLM
-        classification = structured_llm.invoke(
+        intent_classification = structured_llm.invoke(
             [
                 SystemMessage(
                     content=INTENT_CLASSIFIER
@@ -36,11 +33,7 @@ class IntentClassifier:
             ]
         )
 
-        if not isinstance(classification, IntentClassification):
+        if not isinstance(intent_classification, IntentClassification):
             raise TypeError("The intent classifier returned an unexpected output type.")
 
-        return {
-            "intent": classification.intent.value,
-            "intent_confidence": classification.confidence,
-            "classification_reason": classification.reasoning,
-        }
+        return {"intent_classification": intent_classification}

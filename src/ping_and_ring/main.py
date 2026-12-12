@@ -1,33 +1,25 @@
 import uuid
-from ping_and_ring.agent.state import PingAndRingAgentState
-from ping_and_ring.agent.graph import PingAndRingAgentGraph
+from ping_and_ring.agent.ping_and_ring_agent import agent
 
 def main(
-    conversation_id: str,
-    graph: PingAndRingAgentGraph,
+    session_id: str,
+    user_id: str,
 ):
-    config = {
-        "configurable": {
-            "thread_id": conversation_id,
-        }
-    }
-
     while True:
         user_input = input("Enter a message (or 'exit' to quit): ")
         if user_input.lower() == "exit":
             break
 
-        initial_state = PingAndRingAgentState(
-            conversation_id=conversation_id,
-            messages=[{"role": "human", "content": user_input}],
+        final_state = agent(
+            session_id=session_id,
+            user_id=user_id,
+            user_input=user_input
         )
-        final_state = graph.invoke(initial_state, config=config)
-
         print("Final State:", final_state)
         print("\n---\n")
 
 
 if __name__ == "__main__":
-    conversation_id = str(uuid.uuid4())
-    graph = PingAndRingAgentGraph().graph
-    main(conversation_id, graph)
+    mock_session_id = str(uuid.uuid4())
+    mock_user_id = str(uuid.uuid4())
+    main(mock_session_id, mock_user_id)

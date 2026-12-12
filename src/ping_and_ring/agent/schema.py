@@ -1,23 +1,11 @@
-from typing import Optional
-
-from pydantic import BaseModel, Field, model_validator
-from enum import Enum
-
-
-class Intent(str, Enum):
-    PRODUCT: str = "product"
-    ORDER: str = "order"
-    RETURNS: str = "returns"
-    POLICY: str = "policy"
-    ESCALATION: str = "escalation"
-    GENERAL: str = "general"
-
+from typing import Literal
+from pydantic import BaseModel, Field
 
 class IntentClassification(BaseModel):
     """
     Represents the classification of a customer's intent in a customer support interaction.
     """
-    intent: Intent = Field(
+    intent: Literal["product", "order", "returns", "policy", "escalation", "general"] = Field(
         description="The primary customer support category."
     )
     confidence: float = Field(

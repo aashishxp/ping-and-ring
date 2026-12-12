@@ -21,4 +21,4 @@ llm:
 
 task_llm_mapping:
   classify_intent:
-    tier: "fast"
+    tier: "balanced"

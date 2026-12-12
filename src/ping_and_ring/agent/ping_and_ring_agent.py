@@ -2,19 +2,26 @@ from ping_and_ring.agent.graph import PingAndRingAgentGraph
 
 
 def agent(
-    conversation_id: str,
+    session_id: str,
+    user_id: str,
     user_input: str,
 ) -> dict:
-    """Run the Ping and Ring agent with the given conversation ID and user input."""
+    """Run the Ping and Ring agent with the given session ID and user input."""
     graph = PingAndRingAgentGraph().graph
 
     initial_state = {
-        "conversation_id": conversation_id,
-        "messages": [{"role": "human", "content": user_input}],
+        "session_id": session_id,
+        "user_id": user_id,
+        "messages": [
+            {
+                "role": "human",
+                "content": user_input
+            }
+        ],
     }
     config = {
         "configurable": {
-            "thread_id": conversation_id,
+            "thread_id": session_id,
         }
     }
 
