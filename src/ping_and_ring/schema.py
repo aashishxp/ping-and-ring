@@ -15,6 +15,7 @@ class AppDetails(BaseModel):
 # ::::: Secrets ::::::::
 class SecretSettings(BaseSettings):
     """Loads and validates keys strictly from the local environment or .env file."""
+
     # API Keys
     google_api_key: SecretStr
     openai_api_key: SecretStr

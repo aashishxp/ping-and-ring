@@ -3,13 +3,13 @@ from typing import Annotated, Literal, NotRequired, Required
 from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
 from typing_extensions import Doc, TypedDict
-from ping_and_ring.agent.schema import IntentClassification
 
 
 class PingAndRingAgentState(TypedDict, total=False):
     """
     Represents the state of a customer support interaction with BareONN's ping-and-ring Agent.
     """
+
     # 1. Session & User Information
     session_id: Required[
         Annotated[
@@ -22,15 +22,15 @@ class PingAndRingAgentState(TypedDict, total=False):
         Doc("Unique identifier for the customer interacting with BareONN AI."),
     ]
     messages: Required[
-            Annotated[
-                list[AnyMessage],
-                add_messages,
-                Doc(
-                    "Complete conversation history between the customer and BareONN AI, "
-                    "reduced to recent + summary when chat grows long."
-                ),
-            ]
+        Annotated[
+            list[AnyMessage],
+            Doc(
+                "Complete conversation history between the customer and BareONN AI, "
+                "reduced to recent + summary when chat grows long."
+            ),
+            add_messages,
         ]
+    ]
 
     # 2. Customer Interaction Context
     channel: NotRequired[
@@ -43,8 +43,10 @@ class PingAndRingAgentState(TypedDict, total=False):
     # 3. Intent classification
     intent_classification: NotRequired[
         Annotated[
-            IntentClassification,
-            Doc("Primary customer support intent with confidence score and reasoning. One of: product, order, returns, policy, escalation, general."),
+            TypedDict,
+            Doc(
+                "Primary customer support intent with confidence score and reasoning. One of: product, order, returns, policy, escalation, general."
+            ),
         ]
     ]
     sub_intent_classification: NotRequired[

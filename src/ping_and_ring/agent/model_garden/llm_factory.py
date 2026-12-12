@@ -4,8 +4,8 @@ from abc import ABC, abstractmethod
 
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_openai import ChatOpenAI
 from langchain_groq import ChatGroq
+from langchain_openai import ChatOpenAI
 
 from ping_and_ring.utils.exception import CustomException
 from ping_and_ring.utils.logger import get_logger
@@ -61,6 +61,7 @@ class OpenAILLMProvider(LLMProvider):
 
 class GroqLLMProvider(LLMProvider):
     """Concrete implementation for Groq LLM provider."""
+
     def __init__(self, provider_name: str, model_id: str):
         super().__init__(provider_name, model_id)
         self.logger = get_logger(name="model_garden/llm_factory: GroqLLMProvider")

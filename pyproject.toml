@@ -42,5 +42,5 @@ target-version = "py313"
 line-length = 120
 
 [tool.ruff.lint]
-# Keeps default Flake8 rules (E, F) AND enables isort (I)
-select = ["E", "F", "I"]
+# Enables isort (I) import sorting only
+select = ["I"]

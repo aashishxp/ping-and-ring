@@ -1,9 +1,11 @@
-from langchain_core.messages import SystemMessage
-from ping_and_ring.config import settings
-from ping_and_ring.agent.prompts.system_prompts import INTENT_CLASSIFIER
+from typing import TypedDict
 
+from langchain_core.messages import SystemMessage
+
+from ping_and_ring.agent.prompts.system_prompts import INTENT_CLASSIFIER
 from ping_and_ring.agent.schema import IntentClassification
 from ping_and_ring.agent.state import PingAndRingAgentState
+from ping_and_ring.config import settings
 
 
 class IntentClassifier:
@@ -13,7 +15,7 @@ class IntentClassifier:
     def classify_intent(
         self,
         state: PingAndRingAgentState,
-    ) -> PingAndRingAgentState:
+    ) -> TypedDict:
         """Classify the latest customer message and update the agent state."""
         # Get the latest human message from the agent state
         latest_message = state["messages"][-1]
@@ -22,13 +24,11 @@ class IntentClassifier:
 
         # llm with structured output for intent classification
         structured_llm = self.llm.with_structured_output(IntentClassification)
-        
+
         # Classify the intent of the latest message using the structured LLM
         intent_classification = structured_llm.invoke(
             [
-                SystemMessage(
-                    content=INTENT_CLASSIFIER
-                ),
+                SystemMessage(content=INTENT_CLASSIFIER),
                 latest_message,
             ]
         )
@@ -36,4 +36,4 @@ class IntentClassifier:
         if not isinstance(intent_classification, IntentClassification):
             raise TypeError("The intent classifier returned an unexpected output type.")
 
-        return {"intent_classification": intent_classification}
+        return {"intent_classification": intent_classification.model_dump_json()}
