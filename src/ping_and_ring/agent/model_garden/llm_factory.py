@@ -7,6 +7,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_groq import ChatGroq
 from langchain_openai import ChatOpenAI
 
+from ping_and_ring.schema import SecretSettings
 from ping_and_ring.utils.exception import CustomException
 from ping_and_ring.utils.logger import get_logger
 
@@ -18,8 +19,30 @@ class LLMProvider(ABC):
         self.provider_name: str = provider_name
         self.model_id: str = model_id
 
+    def _resolve_auth(self) -> dict[str, str]:
+        """Resolve provider credentials, preferring a cloud project over an API key."""
+        # All Secrets
+        secrets = SecretSettings()
+
+        # Resolve project ID or API key based on provider
+        project_secret = getattr(secrets, f"{self.provider_name}_cloud_project", None)
+        project_id = project_secret.get_secret_value() if project_secret else None
+        if project_id:
+            return {"project": project_id}
+
+        api_key_secret = getattr(secrets, f"{self.provider_name}_api_key", None)
+        api_key = api_key_secret.get_secret_value() if api_key_secret else None
+        if api_key:
+            return {"api_key": api_key}
+
+        raise ValueError(
+            f"No authentication configured for provider '{self.provider_name}'; "
+            f"set {self.provider_name.upper()}_API_KEY"
+            + (f" or {self.provider_name.upper()}_CLOUD_PROJECT" if self.provider_name == "google" else "")
+        )
+
     @abstractmethod
-    def get_chat_model(self, **kwargs) -> BaseChatModel:
+    def get_chat_model(self) -> BaseChatModel:
         """Instantiates and returns the configured LangChain chat model wrapper."""
         raise NotImplementedError("Subclasses must implement this method.")
 
@@ -30,13 +53,14 @@ class LLMProvider(ABC):
 class GoogleLLMProvider(LLMProvider):
     """Concrete implementation for Google LLM provider."""
 
-    def __init__(self, provider_name: str, model_id: str):
-        super().__init__(provider_name, model_id)
+    def __init__(self, model_id: str):
+        super().__init__(provider_name="google", model_id=model_id)
         self.logger = get_logger(name="model_garden/llm_factory: GoogleLLMProvider")
 
-    def get_chat_model(self, **kwargs) -> ChatGoogleGenerativeAI:
+    def get_chat_model(self) -> ChatGoogleGenerativeAI:
+        auth = self._resolve_auth()
         try:
-            llm = ChatGoogleGenerativeAI(model=self.model_id, **kwargs)
+            llm = ChatGoogleGenerativeAI(model=self.model_id, **auth)
             return llm
         except Exception as e:
             self.logger.error("Failed to instantiate a LLM from Google!")
@@ -46,13 +70,14 @@ class GoogleLLMProvider(LLMProvider):
 class OpenAILLMProvider(LLMProvider):
     """Concrete implementation for OpenAI LLM provider."""
 
-    def __init__(self, provider_name: str, model_id: str):
-        super().__init__(provider_name, model_id)
+    def __init__(self, model_id: str):
+        super().__init__(provider_name="openai", model_id=model_id)
         self.logger = get_logger(name="model_garden/llm_factory: OpenAILLMProvider")
 
-    def get_chat_model(self, **kwargs) -> BaseChatModel:
+    def get_chat_model(self) -> BaseChatModel:
+        auth = self._resolve_auth()
         try:
-            llm = ChatOpenAI(model=self.model_id, **kwargs)
+            llm = ChatOpenAI(model=self.model_id, **auth)
             return llm
         except Exception as e:
             self.logger.error("Failed to instantiate a LLM from OpenAI!")
@@ -62,13 +87,14 @@ class OpenAILLMProvider(LLMProvider):
 class GroqLLMProvider(LLMProvider):
     """Concrete implementation for Groq LLM provider."""
 
-    def __init__(self, provider_name: str, model_id: str):
-        super().__init__(provider_name, model_id)
+    def __init__(self, model_id: str):
+        super().__init__(provider_name="groq", model_id=model_id)
         self.logger = get_logger(name="model_garden/llm_factory: GroqLLMProvider")
 
-    def get_chat_model(self, **kwargs) -> BaseChatModel:
+    def get_chat_model(self) -> BaseChatModel:
+        auth = self._resolve_auth()
         try:
-            llm = ChatGroq(model=self.model_id, **kwargs)
+            llm = ChatGroq(model=self.model_id, **auth)
             return llm
         except Exception as e:
             self.logger.error("Failed to instantiate a LLM from Groq!")

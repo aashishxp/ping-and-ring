@@ -15,12 +15,12 @@ llm:
     max_retries: 3
   performance_tiers:
     fast:
-      model: "groq:openai/gpt-oss-120b"
+      model: "google:gemini-3.5-flash-lite"
     balanced:
       model: "google:gemini-3.5-flash"
     expert:
-      model: "google:gemini-3.5-pro"
+      model: "google:gemini-4-neon"
 
 task_llm_mapping:
   classify_intent:
-    tier: "balanced"
+    tier: "fast"

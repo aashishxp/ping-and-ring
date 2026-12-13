@@ -1,7 +1,7 @@
 # config.py
 from ping_and_ring.agent.model_garden.llm_factory import GoogleLLMProvider, GroqLLMProvider, OpenAILLMProvider
 from ping_and_ring.constants import APP_CONFIG_FILE_PATH
-from ping_and_ring.schema import AppDetails, SecretSettings
+from ping_and_ring.schema import AppDetails
 from ping_and_ring.utils.common import CommonUtils
 
 # Registry for LLM providers
@@ -16,7 +16,6 @@ class AppSettings:
     def __init__(self):
         # 1. Load data into stateful instance variables so other methods can access them
         self._raw_config = CommonUtils().read_file(APP_CONFIG_FILE_PATH)
-        self._secret_settings = SecretSettings()
 
         # 2. Extract base components
         self.app_details = AppDetails(**self._raw_config["app"])
@@ -37,7 +36,7 @@ class AppSettings:
             self.task_llm_mapping[task] = getattr(self, f"{tier}_llm")
 
     def _init_llm_by_tier(self, performance_tier: str):
-        """Merges defaults with tier overrides, fetches API keys safely, and initializes the provider."""
+        """Initializes the provider configured for a performance tier."""
         if performance_tier not in self._performance_tiers:
             raise ValueError(f"Unknown performance tier: {performance_tier}")
 
@@ -52,25 +51,8 @@ class AppSettings:
             supported = ", ".join(_PROVIDER_REGISTRY.keys())
             raise ValueError(f"Unsupported provider: {provider_name}. Supported are: {supported}")
 
-        # 3. Safely look up the project/API key attribute
-        project_attr = f"{provider_name}_cloud_project"
-        secret_key_attr = f"{provider_name}_api_key"
-
-        project_id = getattr(self._secret_settings, project_attr, None)
-        secret_field = getattr(self._secret_settings, secret_key_attr, None)
-
-        if not secret_field:
-            raise AttributeError(f"SecretSettings is missing the required field: {secret_key_attr}")
-
-        project_id = project_id.get_secret_value() if project_id else None
-        api_key = secret_field.get_secret_value()
-
-        # 4. Dynamically instantiate and initialize the model
-        return (
-            provider_class(provider_name=provider_name, model_id=model_id).get_chat_model(project=project_id)
-            if project_id
-            else provider_class(provider_name=provider_name, model_id=model_id).get_chat_model(api_key=api_key)
-        )
+        # 3. Let the provider resolve and pass its own authentication credentials.
+        return provider_class(model_id=model_id).get_chat_model()
 
     def __repr__(self) -> str:
         return (
