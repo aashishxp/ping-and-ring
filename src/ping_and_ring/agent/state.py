@@ -35,8 +35,8 @@ class PingAndRingAgentState(TypedDict, total=False):
     # 2. Customer Interaction Context
     channel: NotRequired[
         Annotated[
-            Literal["chat", "voice"],
-            Doc("Channel through which the customer is interacting with BareONN."),
+            Literal["ping", "ring"],
+            Doc("Channel through which the customer is interacting with BareONN - ping: chat, ring: voice]"),
         ]
     ]
 

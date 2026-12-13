@@ -52,17 +52,25 @@ class AppSettings:
             supported = ", ".join(_PROVIDER_REGISTRY.keys())
             raise ValueError(f"Unsupported provider: {provider_name}. Supported are: {supported}")
 
-        # 3. Safely look up the API key attribute
+        # 3. Safely look up the project/API key attribute
+        project_attr = f"{provider_name}_cloud_project"
         secret_key_attr = f"{provider_name}_api_key"
+
+        project_id = getattr(self._secret_settings, project_attr, None)
         secret_field = getattr(self._secret_settings, secret_key_attr, None)
 
         if not secret_field:
             raise AttributeError(f"SecretSettings is missing the required field: {secret_key_attr}")
 
+        project_id = project_id.get_secret_value() if project_id else None
         api_key = secret_field.get_secret_value()
 
         # 4. Dynamically instantiate and initialize the model
-        return provider_class(provider_name=provider_name, model_id=model_id).get_chat_model(api_key=api_key)
+        return (
+            provider_class(provider_name=provider_name, model_id=model_id).get_chat_model(project=project_id)
+            if project_id
+            else provider_class(provider_name=provider_name, model_id=model_id).get_chat_model(api_key=api_key)
+        )
 
     def __repr__(self) -> str:
         return (

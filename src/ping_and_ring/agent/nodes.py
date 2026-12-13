@@ -36,4 +36,4 @@ class IntentClassifier:
         if not isinstance(intent_classification, IntentClassification):
             raise TypeError("The intent classifier returned an unexpected output type.")
 
-        return {"intent_classification": intent_classification.model_dump_json()}
+        return {"intent_classification": intent_classification.model_dump()}

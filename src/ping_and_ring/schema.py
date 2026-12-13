@@ -10,11 +10,15 @@ class AppDetails(BaseModel):
     name: str
     version: str
     description: str
+    defaults: dict[str, str]
 
 
 # ::::: Secrets ::::::::
 class SecretSettings(BaseSettings):
     """Loads and validates keys strictly from the local environment or .env file."""
+
+    # Project IDs
+    google_cloud_project: SecretStr
 
     # API Keys
     google_api_key: SecretStr

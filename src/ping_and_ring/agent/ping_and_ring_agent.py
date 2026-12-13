@@ -1,5 +1,6 @@
 from ping_and_ring.agent.graph import PingAndRingAgentGraph
 from ping_and_ring.agent.state import PingAndRingAgentState
+from ping_and_ring.config import settings
 
 
 class PingAndRingAgent:
@@ -17,6 +18,7 @@ class PingAndRingAgent:
             "session_id": self.session_id,
             "user_id": self.user_id,
             "messages": [{"role": "human", "content": user_input}],
+            "channel": settings.app_details.defaults.get("channel", "ping"),
         }
         config = {
             "configurable": {
