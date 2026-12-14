@@ -4,15 +4,19 @@
     "dockerfile": "../Dockerfile.Development",
     "context": ".."
   },
-  "postCreateCommand": "uv sync --all-groups --locked",
+  "postCreateCommand": "uv sync --all-groups --locked && uv run pre-commit init-templatedir \"$HOME/.cache/ping-and-ring-hooks\"",
   "containerEnv": {
-    "UV_LINK_MODE": "copy"
+    "UV_LINK_MODE": "copy",
+    "GIT_CONFIG_COUNT": "1",
+    "GIT_CONFIG_KEY_0": "core.hooksPath",
+    "GIT_CONFIG_VALUE_0": "/home/vscode/.cache/ping-and-ring-hooks/hooks"
   },
   "customizations": {
     "vscode": {
       "extensions": [
         "ms-python.python",
-        "ms-python.vscode-pylance"
+        "ms-python.vscode-pylance",
+        "google.google-antigravity"
       ],
       "settings": {
         "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
