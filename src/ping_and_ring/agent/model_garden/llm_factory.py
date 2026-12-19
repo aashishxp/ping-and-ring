@@ -1,4 +1,5 @@
 # llm_factory.py
+
 import sys
 from abc import ABC, abstractmethod
 
@@ -18,6 +19,7 @@ class LLMProvider(ABC):
     def __init__(self, provider_name: str, model_id: str):
         self.provider_name: str = provider_name
         self.model_id: str = model_id
+        self.auth_params: dict[str, str] = self._resolve_auth()
 
     def _resolve_auth(self) -> dict[str, str]:
         """Resolve provider credentials, preferring a cloud project over an API key."""
@@ -42,7 +44,7 @@ class LLMProvider(ABC):
         )
 
     @abstractmethod
-    def get_chat_model(self) -> BaseChatModel:
+    def get_chat_model(self, **kwargs) -> BaseChatModel:
         """Instantiates and returns the configured LangChain chat model wrapper."""
         raise NotImplementedError("Subclasses must implement this method.")
 
@@ -57,10 +59,9 @@ class GoogleLLMProvider(LLMProvider):
         super().__init__(provider_name="google", model_id=model_id)
         self.logger = get_logger(name="model_garden/llm_factory: GoogleLLMProvider")
 
-    def get_chat_model(self) -> ChatGoogleGenerativeAI:
-        auth = self._resolve_auth()
+    def get_chat_model(self, **kwargs) -> ChatGoogleGenerativeAI:
         try:
-            llm = ChatGoogleGenerativeAI(model=self.model_id, **auth)
+            llm = ChatGoogleGenerativeAI(model=self.model_id, **self.auth_params, **kwargs)
             return llm
         except Exception as e:
             self.logger.error("Failed to instantiate a LLM from Google!")
@@ -74,10 +75,9 @@ class OpenAILLMProvider(LLMProvider):
         super().__init__(provider_name="openai", model_id=model_id)
         self.logger = get_logger(name="model_garden/llm_factory: OpenAILLMProvider")
 
-    def get_chat_model(self) -> BaseChatModel:
-        auth = self._resolve_auth()
+    def get_chat_model(self, **kwargs) -> BaseChatModel:
         try:
-            llm = ChatOpenAI(model=self.model_id, **auth)
+            llm = ChatOpenAI(model=self.model_id, **self.auth_params, **kwargs)
             return llm
         except Exception as e:
             self.logger.error("Failed to instantiate a LLM from OpenAI!")
@@ -91,10 +91,9 @@ class GroqLLMProvider(LLMProvider):
         super().__init__(provider_name="groq", model_id=model_id)
         self.logger = get_logger(name="model_garden/llm_factory: GroqLLMProvider")
 
-    def get_chat_model(self) -> BaseChatModel:
-        auth = self._resolve_auth()
+    def get_chat_model(self, **kwargs) -> BaseChatModel:
         try:
-            llm = ChatGroq(model=self.model_id, **auth)
+            llm = ChatGroq(model=self.model_id, **self.auth_params, **kwargs)
             return llm
         except Exception as e:
             self.logger.error("Failed to instantiate a LLM from Groq!")
