@@ -39,19 +39,25 @@ class PingAndRingAgentState(TypedDict, total=False):
             Doc("Channel through which the customer is interacting with BareONN - ping: chat, ring: voice]"),
         ]
     ]
+    escalate_to_human: NotRequired[
+        Annotated[
+            bool,
+            Doc("Indicates whether the request should be escalated to a human agent."),
+        ]
+    ]
+    handoff_summary: NotRequired[
+        Annotated[
+            dict,
+            Doc("Contextual information for handoff: ping -> ring -> human agent, if handoff is needed."),
+        ]
+    ]
 
     # 3. Intent classification
     intent_classification: NotRequired[
         Annotated[
-            TypedDict,
+            dict,
             Doc(
                 "Primary customer support intent with confidence score and reasoning. One of: product, order, returns, policy, escalation, general."
             ),
-        ]
-    ]
-    sub_intent_classification: NotRequired[
-        Annotated[
-            str,
-            Doc("Specific customer request belonging to the selected primary intent."),
         ]
     ]

@@ -15,7 +15,7 @@ class IntentClassifier:
     def classify_intent(
         self,
         state: PingAndRingAgentState,
-    ) -> TypedDict:
+    ) -> dict:
         """Classify the latest customer message and update the agent state."""
         # Get the latest human message from the agent state
         latest_message = state["messages"][-1]

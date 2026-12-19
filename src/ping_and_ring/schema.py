@@ -12,7 +12,7 @@ class AppDetails(BaseModel):
     name: str
     version: str
     description: str
-    defaults: dict[str, str]
+    defaults: dict[str, str | bool]
 
 
 # ::::: Secrets ::::::::
