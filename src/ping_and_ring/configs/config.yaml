@@ -10,10 +10,11 @@ app:
 llm:
   defaults:
     tier: "balanced"
-    temperature: 0.2
-    max_tokens: 4000
-    timeout_seconds: 30.0
-    max_retries: 3
+    kwargs:
+      temperature: 0.2
+      max_tokens: 4000
+      timeout_seconds: 30.0
+      max_retries: 3
   performance_tiers:
     fast:
       model: "google:gemini-3.5-flash-lite"
@@ -21,6 +22,16 @@ llm:
       model: "google:gemini-3.5-flash"
     expert:
       model: "google:gemini-4-neon"
+
+embedding:
+  defaults:
+    model: "google:gemini-embedding-2"
+    model_kwargs:
+      dimension: 768
+    text_splitting_kwargs:
+      chunk_size: 512
+      chunk_overlap: 50
+      separators: ["\n\n", "\n", ". ", " ", ""]
 
 task_llm_mapping:
   classify_intent:
