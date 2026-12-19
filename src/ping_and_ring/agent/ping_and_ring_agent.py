@@ -19,6 +19,7 @@ class PingAndRingAgent:
             "user_id": self.user_id,
             "messages": [{"role": "human", "content": user_input}],
             "channel": settings.app_details.defaults.get("channel", "ping"),
+            "escalate_to_human": settings.app_details.defaults.get("escalate_to_human", False),
         }
         config = {
             "configurable": {
