@@ -23,6 +23,10 @@ llm:
     expert:
       model: "google:gemini-4-neon"
 
+task_llm_mapping:
+  classify_intent:
+    tier: "fast"
+    
 embedding:
   defaults:
     model: "google:gemini-embedding-2"
@@ -33,6 +37,12 @@ embedding:
       chunk_overlap: 50
       separators: ["\n\n", "\n", ". ", " ", ""]
 
-task_llm_mapping:
-  classify_intent:
-    tier: "fast"
+vector_store:
+  defaults:
+    schema_name: "vector"
+    table_name: "documents"
+    id_column: "id"
+    content_column: "content"
+    embedding_column: "embedding"
+    metadata_columns: ["doc_type"]
+    metadata_json_column: "metadata"
