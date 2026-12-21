@@ -27,6 +27,7 @@ class AppSettings:
         self.llm_defaults = self._raw_config["llm"]["defaults"]
         self.llm_performance_tiers = self._raw_config["llm"]["performance_tiers"]
         self.embedding_defaults = self._raw_config["embedding"]["defaults"]
+        self.vector_store_defaults = self._raw_config["vector_store"]["defaults"]
 
         # 3. Instantiate the configured LLMs
         self.fast_llm = self._init_llm_by_tier(performance_tier="fast")
@@ -76,13 +77,15 @@ class AppSettings:
         )
 
     def __repr__(self) -> str:
+        dimension = self.embedding_defaults.get("model_kwargs", {}).get("dimension", 768)
         return (
-            f"<AppSettings("
+            "AppSettings("
             f"app_name={self.app_details.name}, "
             f"version={self.app_details.version}, "
             f"llm_performance_tiers={self.llm_performance_tiers}, "
-            f"embedding_model={self.embedding_defaults}"
-            f")>"
+            f"embedding_model={self.embedding_defaults.get('model')} "
+            f"with {dimension} dimensions."
+            ")"
         )
 
 
