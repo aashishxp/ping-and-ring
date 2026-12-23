@@ -25,12 +25,8 @@ class PingAndRingAgentGraph:
             "intent_classification",
             route_by_intent,
             {
-                "product": END,
-                "order": END,
-                "returns": END,
-                "policy": END,
+                "support_related": END,
                 "escalation": "escalation",
-                "general": END,
                 "out_of_context": "out_of_context",
             },
         )
