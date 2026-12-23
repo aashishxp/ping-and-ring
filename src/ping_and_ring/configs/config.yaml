@@ -28,7 +28,7 @@ task_llm_mapping:
     tier: "fast"
   out_of_context:
     tier: "fast"
-  escalation:
+  human_escalation:
     tier: "fast"
     
 embedding:

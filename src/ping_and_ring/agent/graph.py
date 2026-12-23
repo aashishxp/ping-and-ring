@@ -16,7 +16,7 @@ class PingAndRingAgentGraph:
 
     def add_nodes(self):
         self.graph_builder.add_node("intent_classification", IntentClassifier().classify_intent)
-        self.graph_builder.add_node("escalation", EscalationHandler().handle_escalation)
+        self.graph_builder.add_node("human_escalation", EscalationHandler().handle_escalation)
         self.graph_builder.add_node("out_of_context", OutOfContextHandler().handle_out_of_context)
 
     def add_edges(self):
@@ -26,11 +26,11 @@ class PingAndRingAgentGraph:
             route_by_intent,
             {
                 "support_related": END,
-                "escalation": "escalation",
+                "human_escalation": "human_escalation",
                 "out_of_context": "out_of_context",
             },
         )
-        self.graph_builder.add_edge("escalation", END)
+        self.graph_builder.add_edge("human_escalation", END)
         self.graph_builder.add_edge("out_of_context", END)
 
     def compile_graph(self):

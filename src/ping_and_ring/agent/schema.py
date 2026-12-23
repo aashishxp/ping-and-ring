@@ -7,7 +7,7 @@ IntentCategory = Literal[
     "order",
     "returns",
     "policy",
-    "escalation",
+    "human_escalation",
     "general",
     "out_of_context",
 ]
