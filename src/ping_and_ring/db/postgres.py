@@ -29,17 +29,27 @@ class PostgresDatabase:
             async_engine = create_async_engine(connection_url)
             return async_engine
         except ValueError as e:
-            self.logger.error(f"Database configuration error: {e}")
+            self.logger.error(f"AsyncEngine configuration error: {e}")
             raise CustomException(e, sys) from e
 
-    def create_pg_engine(self) -> PGEngine:
-        """Creates and returns a PGEngine instance using the connection URL from SecretSettings."""
+    def get_sql_engine(self) -> AsyncEngine:
+        """Returns a SQLAlchemy AsyncEngine for standard SQL queries."""
+        try:
+            return self._create_async_engine()
+        except ValueError as e:
+            self.logger.error(f"SQL Engine configuration error: {e}")
+            raise CustomException(e, sys) from e
+
+    def get_vector_engine(self) -> PGEngine:
+        """Returns a LangChain PGEngine for PGVectorStore operations."""
         try:
             async_engine = self._create_async_engine()
             return PGEngine.from_engine(engine=async_engine)
         except ValueError as e:
-            self.logger.error(f"Database configuration error: {e}")
+            self.logger.error(f"VectorEngine configuration error: {e}")
             raise CustomException(e, sys) from e
 
     def __repr__(self) -> str:
-        return f"<PostgresDatabase(name={self.name})>"
+        return (
+            f"<PostgresDatabase(name={self.name}, Engines=[SQL (SQLAlchemy AsyncEngine), Vector (LangChain PGEngine)])>"
+        )

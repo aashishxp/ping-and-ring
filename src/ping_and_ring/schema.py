@@ -54,9 +54,3 @@ class SecretSettings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",  # Keeps system environment noise isolated
     )
-
-
-if __name__ == "__main__":
-    # Example usage
-    secrets = SecretSettings()
-    print("Database Connection URL:", secrets.connection_url)

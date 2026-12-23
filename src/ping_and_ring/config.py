@@ -27,8 +27,9 @@ class AppSettings:
         self.llm_defaults = self._raw_config["llm"]["defaults"]
         self.llm_performance_tiers = self._raw_config["llm"]["performance_tiers"]
         self.embedding_defaults = self._raw_config["embedding"]["defaults"]
-        self.database_defaults = self._raw_config["database"]["defaults"]
+        self.database_defaults = self._raw_config["sql_database"]["defaults"]
         self.vector_store_defaults = self._raw_config["vector_store"]["defaults"]
+        self.rag_defaults = self._raw_config["rag"]["defaults"]
 
         # 3. Instantiate the configured LLMs
         self.fast_llm = self._init_llm_by_tier(performance_tier="fast")
