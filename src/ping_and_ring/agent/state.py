@@ -57,7 +57,8 @@ class PingAndRingAgentState(TypedDict, total=False):
         Annotated[
             dict,
             Doc(
-                "Primary customer support intent with confidence score and reasoning. One of: product, order, returns, policy, escalation, general."
+                "Primary customer support intent with confidence score and reasoning. "
+                "One of: product, order, returns, policy, escalation, general, out_of_context."
             ),
         ]
     ]

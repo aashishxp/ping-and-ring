@@ -26,6 +26,8 @@ llm:
 task_llm_mapping:
   classify_intent:
     tier: "fast"
+  out_of_context:
+    tier: "fast"
     
 embedding:
   defaults:
