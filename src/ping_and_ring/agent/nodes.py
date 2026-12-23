@@ -71,7 +71,7 @@ class OutOfContextHandler:
 
 class EscalationHandler:
     def __init__(self):
-        self.llm = settings.task_llm_mapping.get("escalation", settings.fast_llm)
+        self.llm = settings.task_llm_mapping.get("human_escalation", settings.fast_llm)
 
     @staticmethod
     def _format_conversation(messages: list) -> str:
