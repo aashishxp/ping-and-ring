@@ -9,7 +9,7 @@ from sqlalchemy import text
 
 from ping_and_ring.config import settings
 from ping_and_ring.db.postgres import PostgresDatabase
-from ping_and_ring.utils.exception import CustomException
+from ping_and_ring.utils.exception import AgentException
 from ping_and_ring.utils.logger import get_logger
 
 
@@ -82,7 +82,7 @@ class VectorStore:
             return store
         except Exception as e:
             self.logger.error(f"Failed to create vector store: {e}")
-            raise CustomException(e, sys) from e
+            raise AgentException(e, sys) from e
 
     def _require_store(self) -> PGVectorStore:
         store = self.store
@@ -114,7 +114,7 @@ class VectorStore:
             return added_ids
         except Exception as e:
             self.logger.error(f"Failed to add documents to the vector store: {e}")
-            raise CustomException(e, sys) from e
+            raise AgentException(e, sys) from e
 
     async def get_document_by_ids(self, document_ids: list[str]) -> list[Document]:
         """Retrieves documents from the vector store based on their IDs."""
@@ -124,7 +124,7 @@ class VectorStore:
             return documents
         except Exception as e:
             self.logger.error(f"Failed to retrieve documents by IDs from the vector store: {e}")
-            raise CustomException(e, sys) from e
+            raise AgentException(e, sys) from e
 
     async def search_documents(self, query: str, k: int | None = None) -> list[tuple[Document, float]]:
         """Performs a similarity search with relevance scores."""
@@ -135,7 +135,7 @@ class VectorStore:
             return results
         except Exception as e:
             self.logger.error(f"Failed to perform similarity search: {e}")
-            raise CustomException(e, sys) from e
+            raise AgentException(e, sys) from e
 
     async def delete_document_by_ids(self, document_ids: list[str]) -> None:
         """Deletes documents from the vector store based on their IDs."""
@@ -144,7 +144,7 @@ class VectorStore:
             self.logger.info(f"Deleted {len(document_ids)} documents from the vector store.")
         except Exception as e:
             self.logger.error(f"Failed to delete documents from the vector store: {e}")
-            raise CustomException(e, sys) from e
+            raise AgentException(e, sys) from e
 
     # ------------------------------------------------------------------
     # Deduplication & source tracking (ingested_files)
@@ -190,7 +190,7 @@ class VectorStore:
             return IngestedFileRecord(**row) if row else None
         except Exception as e:
             self.logger.error(f"Failed to get ingested file '{source_id}': {e}")
-            raise CustomException(e, sys) from e
+            raise AgentException(e, sys) from e
 
     async def find_ingested_file_by_hash(self, file_hash: str, config_hash: str) -> IngestedFileRecord | None:
         """Finds an ingested file record matching file_hash and config_hash (e.g. renamed/moved copies)."""
@@ -210,7 +210,7 @@ class VectorStore:
             return IngestedFileRecord(**row) if row else None
         except Exception as e:
             self.logger.error(f"Failed to look up ingested file by hash: {e}")
-            raise CustomException(e, sys) from e
+            raise AgentException(e, sys) from e
 
     async def upsert_ingested_file(self, record: IngestedFileRecord) -> None:
         """Inserts or updates an ingested file record."""
@@ -244,7 +244,7 @@ class VectorStore:
                 )
         except Exception as e:
             self.logger.error(f"Failed to upsert ingested file '{record.source_id}': {e}")
-            raise CustomException(e, sys) from e
+            raise AgentException(e, sys) from e
 
     async def sync_source_documents(
         self,
@@ -305,7 +305,7 @@ class VectorStore:
             }
         except Exception as e:
             self.logger.error(f"Failed to sync source documents for '{source_id}': {e}")
-            raise CustomException(e, sys) from e
+            raise AgentException(e, sys) from e
 
     async def delete_ingested_file(self, source_id: str) -> list[str]:
         """Deletes an ingested file record and all chunks it owns from the vector store."""
@@ -324,4 +324,4 @@ class VectorStore:
             return record.chunk_ids
         except Exception as e:
             self.logger.error(f"Failed to delete ingested file '{source_id}': {e}")
-            raise CustomException(e, sys) from e
+            raise AgentException(e, sys) from e

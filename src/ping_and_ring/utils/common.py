@@ -8,7 +8,7 @@ from box import ConfigBox
 from box.exceptions import BoxValueError
 from ensure import ensure_annotations
 
-from ping_and_ring.utils.exception import CustomException
+from ping_and_ring.utils.exception import AgentException
 from ping_and_ring.utils.logger import get_logger
 
 
@@ -26,7 +26,7 @@ class CommonUtils:
 
         Raises:
             ValueError: if the file format is unsupported or the file is empty
-            CustomException: if there is an error reading or parsing the file
+            AgentException: if there is an error reading or parsing the file
 
         Returns:
             ConfigBox for JSON/YAML mappings or a DataFrame for CSV rows
@@ -60,4 +60,4 @@ class CommonUtils:
             raise
         except Exception as e:
             self.logger.error(f"Error reading file: {file_path}")
-            raise CustomException(e, sys) from e
+            raise AgentException(e, sys) from e

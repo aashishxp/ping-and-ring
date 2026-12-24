@@ -61,3 +61,12 @@ vector_store:
 rag:
   defaults:
     k: 5 # Number of nearest neighbors to retrieve during similarity search
+    doc_type_mapping:
+      product_usage_ingredients_sensitivity: "product"
+      order_cancellation_modification: "order"
+      returns_refunds_hygiene: "returns"
+      bundles_offers_payment: "policy"
+      shipping_delivery_transit_damage: "policy"
+      customer_verification_human_escalation: "human_escalation"
+      company_profile: "general"
+    

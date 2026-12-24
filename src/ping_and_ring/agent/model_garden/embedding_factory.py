@@ -7,7 +7,7 @@ from langchain_core.embeddings import Embeddings
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 
 from ping_and_ring.schema import SecretSettings
-from ping_and_ring.utils.exception import CustomException
+from ping_and_ring.utils.exception import AgentException
 from ping_and_ring.utils.logger import get_logger
 
 
@@ -64,4 +64,4 @@ class GoogleEmbeddingProvider(EmbeddingProvider):
             return embedding_model
         except Exception as e:
             self.logger.error("Failed to instantiate an embedding model from Google!")
-            raise CustomException(e, sys) from e
+            raise AgentException(e, sys) from e

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from ping_and_ring.config import settings
 from ping_and_ring.schema import SecretSettings
-from ping_and_ring.utils.exception import CustomException
+from ping_and_ring.utils.exception import AgentException
 from ping_and_ring.utils.logger import get_logger
 
 
@@ -30,7 +30,7 @@ class PostgresDatabase:
             return async_engine
         except ValueError as e:
             self.logger.error(f"AsyncEngine configuration error: {e}")
-            raise CustomException(e, sys) from e
+            raise AgentException(e, sys) from e
 
     def get_sql_engine(self) -> AsyncEngine:
         """Returns a SQLAlchemy AsyncEngine for standard SQL queries."""
@@ -38,7 +38,7 @@ class PostgresDatabase:
             return self._create_async_engine()
         except ValueError as e:
             self.logger.error(f"SQL Engine configuration error: {e}")
-            raise CustomException(e, sys) from e
+            raise AgentException(e, sys) from e
 
     def get_vector_engine(self) -> PGEngine:
         """Returns a LangChain PGEngine for PGVectorStore operations."""
@@ -47,7 +47,7 @@ class PostgresDatabase:
             return PGEngine.from_engine(engine=async_engine)
         except ValueError as e:
             self.logger.error(f"VectorEngine configuration error: {e}")
-            raise CustomException(e, sys) from e
+            raise AgentException(e, sys) from e
 
     def __repr__(self) -> str:
         return (

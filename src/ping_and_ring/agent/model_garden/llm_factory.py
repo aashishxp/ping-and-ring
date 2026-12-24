@@ -9,7 +9,7 @@ from langchain_groq import ChatGroq
 from langchain_openai import ChatOpenAI
 
 from ping_and_ring.schema import SecretSettings
-from ping_and_ring.utils.exception import CustomException
+from ping_and_ring.utils.exception import AgentException
 from ping_and_ring.utils.logger import get_logger
 
 
@@ -65,7 +65,7 @@ class GoogleLLMProvider(LLMProvider):
             return llm
         except Exception as e:
             self.logger.error("Failed to instantiate a LLM from Google!")
-            raise CustomException(e, sys) from e
+            raise AgentException(e, sys) from e
 
 
 class OpenAILLMProvider(LLMProvider):
@@ -81,7 +81,7 @@ class OpenAILLMProvider(LLMProvider):
             return llm
         except Exception as e:
             self.logger.error("Failed to instantiate a LLM from OpenAI!")
-            raise CustomException(e, sys) from e
+            raise AgentException(e, sys) from e
 
 
 class GroqLLMProvider(LLMProvider):
@@ -97,4 +97,4 @@ class GroqLLMProvider(LLMProvider):
             return llm
         except Exception as e:
             self.logger.error("Failed to instantiate a LLM from Groq!")
-            raise CustomException(e, sys) from e
+            raise AgentException(e, sys) from e
