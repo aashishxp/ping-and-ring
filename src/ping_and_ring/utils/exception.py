@@ -5,7 +5,7 @@ import traceback
 from types import ModuleType
 
 
-class CustomException(Exception):
+class AgentException(Exception):
     """Exception that includes the source location of the original error."""
 
     def __init__(self, error_message: Exception, error_detail: ModuleType = sys):
