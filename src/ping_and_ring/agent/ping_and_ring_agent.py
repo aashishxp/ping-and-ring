@@ -22,9 +22,11 @@ class PingAndRingAgent:
             "escalate_to_human": settings.app_details.defaults.get("escalate_to_human", False),
         }
         config = {
+            "run_name": settings.app_details.name,
+            "tags": settings.app_details.tags,
             "configurable": {
                 "thread_id": self.session_id,
-            }
+            },
         }
 
         final_state = self.graph.invoke(initial_state, config=config)

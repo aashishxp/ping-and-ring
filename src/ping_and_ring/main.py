@@ -1,9 +1,13 @@
 import uuid
 
+from dotenv import load_dotenv
 from langchain_core.messages import AIMessage
 
 from ping_and_ring.agent.ping_and_ring_agent import PingAndRingAgent
 from ping_and_ring.agent.state import PingAndRingAgentState
+
+# load environment variables
+load_dotenv(override=False)
 
 
 def _print_turn_summary(user_input: str, final_state: PingAndRingAgentState) -> None:

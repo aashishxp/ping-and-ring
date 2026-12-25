@@ -2,6 +2,7 @@
 app:
   name: ping_and_ring
   version: 1.0.0
+  tags: ["BareONN"]
   description: "ping-and-ring — Autonomous AI agent capable of both text chatting (ping) and real-time voice calling (ring)."
   defaults:
     channel: "ping"
