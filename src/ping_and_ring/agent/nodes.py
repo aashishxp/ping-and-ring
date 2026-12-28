@@ -1,3 +1,5 @@
+from typing import Any
+
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.output_parsers import StrOutputParser
 
@@ -5,34 +7,72 @@ from ping_and_ring.agent.prompts.system_prompts import (
     HANDOFF_SUMMARIZER,
     INTENT_CLASSIFIER,
     OUT_OF_CONTEXT_RESPONDER,
+    SUPPORT_RESPONDER,
 )
 from ping_and_ring.agent.schema import HandoffSummary, IntentClassification
 from ping_and_ring.agent.state import PingAndRingAgentState
+from ping_and_ring.agent.tools import (
+    calculate_order_quote,
+    escalate_to_human_agent,
+    lookup_product_or_bundle,
+    search_knowledge_base,
+)
 from ping_and_ring.config import settings
+
+SHARED_SUPPORT_TOOLS = [
+    search_knowledge_base,
+    lookup_product_or_bundle,
+    calculate_order_quote,
+    escalate_to_human_agent,
+]
 
 
 class IntentClassifier:
     def __init__(self):
         self.llm = settings.task_llm_mapping.get("classify_intent", settings.fast_llm)
 
+    @staticmethod
+    def _build_classification_input(messages: list[Any], max_prior_messages: int = 6) -> HumanMessage:
+        """Build a context-aware classification prompt from recent conversation turns and the latest message."""
+        latest_message = messages[-1]
+        latest_content = getattr(latest_message, "content", str(latest_message))
+
+        prior_lines: list[str] = []
+        for message in messages[:-1]:
+            msg_type = getattr(message, "type", None)
+            if msg_type not in ("human", "ai"):
+                continue
+            content = getattr(message, "content", "")
+            if not content:
+                continue
+            role = "Customer" if msg_type == "human" else "Assistant"
+            prior_lines.append(f"{role}: {content}")
+
+        recent_prior = prior_lines[-max_prior_messages:]
+        if not recent_prior:
+            return HumanMessage(content=latest_content)
+
+        context_block = "\n".join(recent_prior)
+        return HumanMessage(
+            content=f"Recent conversation:\n{context_block}\n\nLatest customer message:\n{latest_content}"
+        )
+
     def classify_intent(
         self,
         state: PingAndRingAgentState,
     ) -> dict:
-        """Classify the latest customer message and update the agent state."""
-        # Get the latest human message from the agent state
-        latest_message = state["messages"][-1]
-        if latest_message is None:
+        """Classify the latest customer message using recent conversation context and update the agent state."""
+        messages = state.get("messages", [])
+        if not messages:
             raise ValueError("Cannot classify intent without a human message.")
 
-        # llm with structured output for intent classification
+        classification_input = self._build_classification_input(messages)
         structured_llm = self.llm.with_structured_output(IntentClassification)
 
-        # Classify the intent of the latest message using the structured LLM
         intent_classification = structured_llm.invoke(
             [
                 SystemMessage(content=INTENT_CLASSIFIER),
-                latest_message,
+                classification_input,
             ]
         )
 
@@ -78,9 +118,20 @@ class EscalationHandler:
         """Format conversation messages into a plain-text transcript for summarization."""
         lines = []
         for message in messages:
-            role = "Customer" if getattr(message, "type", None) == "human" else "Assistant"
-            content = getattr(message, "content", str(message))
-            lines.append(f"{role}: {content}")
+            msg_type = getattr(message, "type", None)
+            content = getattr(message, "content", "")
+            if msg_type == "human":
+                if content:
+                    lines.append(f"Customer: {content}")
+            elif msg_type == "ai":
+                if content:
+                    lines.append(f"Assistant: {content}")
+            elif msg_type == "tool":
+                tool_name = getattr(message, "name", None) or "tool"
+                if content:
+                    lines.append(f"Tool ({tool_name}): {content}")
+            elif content:
+                lines.append(f"Message: {content}")
         return "\n".join(lines)
 
     def handle_escalation(
@@ -114,3 +165,30 @@ class EscalationHandler:
             "handoff_summary": handoff_summary.model_dump(),
             "messages": [AIMessage(content=response_text)],
         }
+
+
+class SupportResponder:
+    """Tool-enabled responder for support_related intents across ping and ring channels."""
+
+    def __init__(self, task_name: str = "ping_agent", extra_tools: list[Any] | None = None):
+        self.llm = settings.task_llm_mapping.get(task_name, settings.fast_llm)
+        self.tools = [*SHARED_SUPPORT_TOOLS, *(extra_tools or [])]
+        self.llm_with_tools = self.llm.bind_tools(self.tools)
+
+    async def respond(self, state: dict[str, Any]) -> dict[str, Any]:
+        """Generate a grounded support response or tool call using channel-appropriate formatting."""
+        messages = state.get("messages", [])
+        if not messages:
+            raise ValueError("Cannot generate a support response without conversation messages.")
+
+        channel = state.get("channel", settings.app_details.defaults.get("channel", "ping"))
+        intent = (state.get("intent_classification") or {}).get("intent", "general")
+        system_prompt = SUPPORT_RESPONDER.format(channel=channel, intent=intent)
+
+        response = await self.llm_with_tools.ainvoke(
+            [
+                SystemMessage(content=system_prompt),
+                *messages,
+            ]
+        )
+        return {"messages": [response]}

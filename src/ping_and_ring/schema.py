@@ -12,6 +12,7 @@ class AppDetails(BaseModel):
 
     name: str
     version: str
+    tags: list[str]
     description: str
     defaults: dict[str, str | bool]
 

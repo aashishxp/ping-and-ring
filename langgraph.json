@@ -1,0 +1,7 @@
+{
+  "dependencies": ["."],
+  "graphs": {
+    "ping_and_ring": "./scripts/studio.py:graph"
+  },
+  "env": ".env"
+}

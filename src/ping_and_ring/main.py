@@ -1,9 +1,14 @@
+import asyncio
 import uuid
 
+from dotenv import load_dotenv
 from langchain_core.messages import AIMessage
 
 from ping_and_ring.agent.ping_and_ring_agent import PingAndRingAgent
 from ping_and_ring.agent.state import PingAndRingAgentState
+
+# load environment variables
+load_dotenv(override=False)
 
 
 def _print_turn_summary(user_input: str, final_state: PingAndRingAgentState) -> None:
@@ -37,22 +42,26 @@ def _print_turn_summary(user_input: str, final_state: PingAndRingAgentState) -> 
     print("-" * 60)
 
 
-def main(agent: PingAndRingAgent, user_input: str) -> PingAndRingAgentState:
-    final_state = agent.ask_agent(user_input=user_input)
+async def main(agent: PingAndRingAgent, user_input: str) -> PingAndRingAgentState:
+    final_state = await agent.ask_agent(user_input=user_input)
     return final_state
 
 
-if __name__ == "__main__":
+async def _cli_loop() -> None:
     # Create a session ID and user ID
     mock_session_id = str(uuid.uuid4())
     mock_user_id = str(uuid.uuid4())
 
     # Initialize the Ping and Ring agent with the session ID and user ID
-    _agent = PingAndRingAgent(session_id=mock_session_id, user_id=mock_user_id)
+    agent = PingAndRingAgent(session_id=mock_session_id, user_id=mock_user_id)
 
     while True:
-        _user_input = input("Enter a message (or 'exit' to quit): ")
-        if _user_input.lower() == "exit":
+        user_input = input("Enter a message (or 'exit' to quit): ")
+        if user_input.lower() == "exit":
             break
-        _final_state = main(agent=_agent, user_input=_user_input)
-        _print_turn_summary(user_input=_user_input, final_state=_final_state)
+        final_state = await main(agent=agent, user_input=user_input)
+        _print_turn_summary(user_input=user_input, final_state=final_state)
+
+
+if __name__ == "__main__":
+    asyncio.run(_cli_loop())
