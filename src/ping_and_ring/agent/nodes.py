@@ -162,6 +162,7 @@ class EscalationHandler:
 
         return {
             "escalate_to_human": True,
+            "escalation_priority": handoff_summary.priority,
             "handoff_summary": handoff_summary.model_dump(),
             "messages": [AIMessage(content=response_text)],
         }
@@ -183,7 +184,12 @@ class SupportResponder:
 
         channel = state.get("channel", settings.app_details.defaults.get("channel", "ping"))
         intent = (state.get("intent_classification") or {}).get("intent", "general")
-        system_prompt = SUPPORT_RESPONDER.format(channel=channel, intent=intent)
+        verification_tier = (state.get("verification") or {}).get("tier", 0)
+        system_prompt = SUPPORT_RESPONDER.format(
+            channel=channel,
+            intent=intent,
+            verification_tier=verification_tier,
+        )
 
         response = await self.llm_with_tools.ainvoke(
             [

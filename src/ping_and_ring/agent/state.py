@@ -45,6 +45,18 @@ class PingAndRingAgentState(TypedDict, total=False):
             Doc("Indicates whether the request should be escalated to a human agent."),
         ]
     ]
+    escalation_priority: NotRequired[
+        Annotated[
+            Literal["P1", "P2", "P3"],
+            Doc("Escalation priority level: P1 (Critical Safety), P2 (Financial/Logistics), or P3 (General/Bulk)."),
+        ]
+    ]
+    verification: NotRequired[
+        Annotated[
+            dict,
+            Doc("Customer verification state serialized from CustomerVerification.model_dump()."),
+        ]
+    ]
     handoff_summary: NotRequired[
         Annotated[
             dict,

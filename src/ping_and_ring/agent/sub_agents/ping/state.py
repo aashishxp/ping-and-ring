@@ -55,6 +55,12 @@ class PingAgentState(TypedDict, total=False):
             Doc("Active interaction channel."),
         ]
     ]
+    verification: NotRequired[
+        Annotated[
+            dict,
+            Doc("Customer verification state serialized from CustomerVerification.model_dump()."),
+        ]
+    ]
     handoff_summary: NotRequired[
         Annotated[
             dict,
