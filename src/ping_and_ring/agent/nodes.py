@@ -14,8 +14,11 @@ from ping_and_ring.agent.state import PingAndRingAgentState
 from ping_and_ring.agent.tools import (
     calculate_order_quote,
     escalate_to_human_agent,
+    lookup_order_status,
     lookup_product_or_bundle,
     search_knowledge_base,
+    verify_customer_tier1,
+    verify_customer_tier2,
 )
 from ping_and_ring.config import settings
 
@@ -23,6 +26,9 @@ SHARED_SUPPORT_TOOLS = [
     search_knowledge_base,
     lookup_product_or_bundle,
     calculate_order_quote,
+    verify_customer_tier1,
+    verify_customer_tier2,
+    lookup_order_status,
     escalate_to_human_agent,
 ]
 
