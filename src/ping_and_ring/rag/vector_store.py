@@ -126,12 +126,23 @@ class VectorStore:
             self.logger.error(f"Failed to retrieve documents by IDs from the vector store: {e}")
             raise AgentException(e, sys) from e
 
-    async def search_documents(self, query: str, k: int | None = None) -> list[tuple[Document, float]]:
-        """Performs a similarity search with relevance scores."""
+    async def search_documents(
+        self,
+        query: str,
+        k: int | None = None,
+        doc_type: str | None = None,
+    ) -> list[tuple[Document, float]]:
+        """Performs a similarity search with relevance scores, optionally filtered by doc_type."""
         try:
             k = k or self.rag_config.get("k", 5)  # Default to 5 if not provided
-            results = await self._require_store().asimilarity_search_with_relevance_scores(query, k=k)
-            self.logger.info(f"Performed similarity search for query: '{query}' with top {k} results.")
+            search_kwargs: dict[str, object] = {"k": k}
+            if doc_type:
+                search_kwargs["filter"] = {"doc_type": doc_type}
+            results = await self._require_store().asimilarity_search_with_relevance_scores(query, **search_kwargs)
+            self.logger.info(
+                f"Performed similarity search for query: '{query}' with top {k} results"
+                f"{f' (doc_type={doc_type})' if doc_type else ''}."
+            )
             return results
         except Exception as e:
             self.logger.error(f"Failed to perform similarity search: {e}")
