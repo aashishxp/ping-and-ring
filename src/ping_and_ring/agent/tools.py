@@ -4,9 +4,11 @@ import asyncio
 import json
 from decimal import Decimal
 from functools import lru_cache
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from langchain_core.tools import tool
+from langchain_core.messages import ToolMessage
+from langchain_core.tools import InjectedToolCallId, tool
+from langgraph.types import Command
 from pydantic import BaseModel, Field
 
 from ping_and_ring.constants import BAREONN_KB_MANIFEST_PATH
@@ -374,3 +376,49 @@ async def search_knowledge_base(query: str, doc_type: str | None = None) -> list
         }
         for doc, score in results
     ]
+
+
+def build_channel_transfer_command(
+    target_channel: Literal["ping", "ring"],
+    reason: str,
+    tool_call_id: str,
+) -> Command:
+    """Build a parent-graph Command to switch channels and hand off to the target sub-agent."""
+    target_node = "ring_agent" if target_channel == "ring" else "ping_agent"
+    return Command(
+        goto=target_node,
+        update={
+            "channel": target_channel,
+            "messages": [
+                ToolMessage(
+                    content=f"Transferred conversation to {target_channel} channel. Reason: {reason}",
+                    tool_call_id=tool_call_id,
+                )
+            ],
+        },
+        graph=Command.PARENT,
+    )
+
+
+@tool
+def escalate_to_human_agent(
+    reason: str,
+    tool_call_id: Annotated[str, InjectedToolCallId],
+) -> Command:
+    """Escalate the active conversation directly to a human support agent.
+
+    Use this when the customer requests a human representative, needs a policy exception or
+    goodwill credit beyond the ₹0 AI limit, or has an issue that requires human intervention.
+    """
+    return Command(
+        goto="human_escalation",
+        update={
+            "messages": [
+                ToolMessage(
+                    content=f"Escalating conversation to a human agent. Reason: {reason}",
+                    tool_call_id=tool_call_id,
+                )
+            ],
+        },
+        graph=Command.PARENT,
+    )
