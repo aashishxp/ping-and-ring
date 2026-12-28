@@ -26,7 +26,11 @@ class PostgresDatabase:
         try:
             secrets = SecretSettings()
             connection_url = secrets.connection_url
-            async_engine = create_async_engine(connection_url)
+            async_engine = create_async_engine(
+                connection_url,
+                pool_pre_ping=True,
+                pool_recycle=300,
+            )
             return async_engine
         except ValueError as e:
             self.logger.error(f"AsyncEngine configuration error: {e}")

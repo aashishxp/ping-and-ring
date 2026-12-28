@@ -2,16 +2,22 @@
 
 import asyncio
 import json
+import re
 from decimal import Decimal
 from functools import lru_cache
 from typing import Annotated, Any, Literal
 
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import InjectedToolCallId, tool
+from langgraph.prebuilt import InjectedState
 from langgraph.types import Command
 from pydantic import BaseModel, Field
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
 
+from ping_and_ring.agent.schema import CustomerVerification
 from ping_and_ring.constants import BAREONN_KB_MANIFEST_PATH
+from ping_and_ring.db.postgres import PostgresDatabase
 from ping_and_ring.rag.vector_store import VectorStore
 from ping_and_ring.utils.logger import get_logger
 
@@ -19,6 +25,8 @@ logger = get_logger(name="agent.tools")
 
 _vector_store: VectorStore | None = None
 _vector_store_lock = asyncio.Lock()
+_sql_engine: AsyncEngine | None = None
+_sql_engine_lock = asyncio.Lock()
 
 
 class CartItem(BaseModel):
@@ -101,6 +109,72 @@ async def _get_vector_store() -> VectorStore:
         if _vector_store.store is None:
             await _vector_store.create_vector_store()
         return _vector_store
+
+
+async def _get_sql_engine() -> AsyncEngine:
+    """Lazily initialize and return the shared SQLAlchemy AsyncEngine."""
+    global _sql_engine
+    if _sql_engine is not None:
+        return _sql_engine
+
+    async with _sql_engine_lock:
+        if _sql_engine is None:
+            _sql_engine = PostgresDatabase().get_sql_engine()
+        return _sql_engine
+
+
+def _normalize_indian_mobile(phone: str | None) -> str | None:
+    """Strip formatting and country code (+91/0) to return a 10-digit Indian mobile if valid."""
+    if not phone:
+        return None
+    digits = re.sub(r"\D", "", phone.strip())
+    if len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    elif len(digits) == 11 and digits.startswith("0"):
+        digits = digits[1:]
+    if re.fullmatch(r"[6-9]\d{9}", digits):
+        return digits
+    return None
+
+
+def _current_verification(state: dict[str, Any] | None) -> CustomerVerification:
+    """Parse CustomerVerification from agent state, returning defaults if absent."""
+    raw = (state or {}).get("verification") or {}
+    return CustomerVerification.model_validate(raw)
+
+
+def _record_failed_verification(
+    current: CustomerVerification,
+    tool_call_id: str,
+    reason: str,
+) -> Command:
+    """Increment failed_attempts, lock out at 2 consecutive failures, and return a ToolMessage Command."""
+    attempts = current.failed_attempts + 1
+    locked = attempts >= 2
+    updated = current.model_copy(
+        update={
+            "failed_attempts": attempts,
+            "is_locked_out": locked,
+        }
+    )
+    payload: dict[str, Any] = {
+        "verified": False,
+        "tier": updated.tier,
+        "failed_attempts": attempts,
+        "is_locked_out": locked,
+        "error": reason,
+    }
+    if locked:
+        payload["lockout_message"] = (
+            "Verification locked after 2 consecutive failed attempts. "
+            "Please contact support from your registered mobile number or email support@bareonn.in."
+        )
+    return Command(
+        update={
+            "verification": updated.model_dump(),
+            "messages": [ToolMessage(content=json.dumps(payload), tool_call_id=tool_call_id)],
+        }
+    )
 
 
 @tool
@@ -422,3 +496,385 @@ def escalate_to_human_agent(
         },
         graph=Command.PARENT,
     )
+
+
+@tool
+async def verify_customer_tier1(
+    tool_call_id: Annotated[str, InjectedToolCallId],
+    state: Annotated[dict[str, Any], InjectedState],
+    order_id: str | None = None,
+    phone: str | None = None,
+) -> Command:
+    """Perform Tier 1 verification (Order Lookup) using Order ID (BO-XXXXXX) OR registered 10-digit mobile.
+
+    Args:
+        order_id: Customer Order ID (e.g., 'BO-104521').
+        phone: Registered 10-digit Indian mobile number.
+    """
+    current = _current_verification(state)
+    if current.is_locked_out:
+        return Command(
+            update={
+                "messages": [
+                    ToolMessage(
+                        content=json.dumps(
+                            {
+                                "verified": False,
+                                "is_locked_out": True,
+                                "error": (
+                                    "Account verification is locked after 2 consecutive failed attempts. "
+                                    "Please contact support from your registered mobile number or email support@bareonn.in."
+                                ),
+                            }
+                        ),
+                        tool_call_id=tool_call_id,
+                    )
+                ]
+            }
+        )
+
+    clean_order_id = order_id.strip().upper() if order_id and order_id.strip() else None
+    clean_phone = _normalize_indian_mobile(phone) if phone and phone.strip() else None
+
+    if not clean_order_id and not clean_phone:
+        return Command(
+            update={
+                "messages": [
+                    ToolMessage(
+                        content=json.dumps(
+                            {
+                                "verified": False,
+                                "error": "Provide a valid Order ID (BO-XXXXXX) or 10-digit Indian mobile number.",
+                            }
+                        ),
+                        tool_call_id=tool_call_id,
+                    )
+                ]
+            }
+        )
+
+    engine = await _get_sql_engine()
+    async with engine.connect() as conn:
+        if clean_order_id:
+            row = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        SELECT o.order_id, o.user_id, u.full_name
+                        FROM processed.orders o
+                        JOIN processed.users u ON u.user_id = o.user_id
+                        WHERE UPPER(o.order_id) = :order_id
+                        """
+                        ),
+                        {"order_id": clean_order_id},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+        else:
+            row = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        SELECT u.user_id, u.full_name,
+                               (
+                                   SELECT o.order_id
+                                   FROM processed.orders o
+                                   WHERE o.user_id = u.user_id
+                                   ORDER BY o.created_at DESC
+                                   LIMIT 1
+                               ) AS order_id
+                        FROM processed.users u
+                        WHERE u.phone = :phone
+                        """
+                        ),
+                        {"phone": clean_phone},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+
+    if not row:
+        return _record_failed_verification(
+            current=current,
+            tool_call_id=tool_call_id,
+            reason="No matching order or registered mobile number found.",
+        )
+
+    new_tier = max(current.tier, 1)
+    updated = current.model_copy(
+        update={
+            "tier": new_tier,
+            "verified_user_id": row["user_id"],
+            "verified_order_id": row["order_id"] or current.verified_order_id,
+            "failed_attempts": 0,
+            "is_locked_out": False,
+        }
+    )
+    payload = {
+        "verified": True,
+        "tier": updated.tier,
+        "customer_name": row["full_name"],
+        "verified_order_id": updated.verified_order_id,
+    }
+    return Command(
+        update={
+            "verification": updated.model_dump(),
+            "messages": [ToolMessage(content=json.dumps(payload), tool_call_id=tool_call_id)],
+        }
+    )
+
+
+@tool
+async def verify_customer_tier2(
+    order_id: str,
+    tool_call_id: Annotated[str, InjectedToolCallId],
+    state: Annotated[dict[str, Any], InjectedState],
+    phone: str | None = None,
+    email: str | None = None,
+) -> Command:
+    """Perform Tier 2 verification (Account / Order Action) using Order ID AND registered mobile or email.
+
+    Args:
+        order_id: Customer Order ID (e.g., 'BO-104521').
+        phone: Registered 10-digit Indian mobile number (required if email not provided).
+        email: Registered email address (required if phone not provided).
+    """
+    current = _current_verification(state)
+    if current.is_locked_out:
+        return Command(
+            update={
+                "messages": [
+                    ToolMessage(
+                        content=json.dumps(
+                            {
+                                "verified": False,
+                                "is_locked_out": True,
+                                "error": (
+                                    "Account verification is locked after 2 consecutive failed attempts. "
+                                    "Please contact support from your registered mobile number or email support@bareonn.in."
+                                ),
+                            }
+                        ),
+                        tool_call_id=tool_call_id,
+                    )
+                ]
+            }
+        )
+
+    clean_order_id = order_id.strip().upper() if order_id else ""
+    clean_phone = _normalize_indian_mobile(phone) if phone and phone.strip() else None
+    clean_email = email.strip().lower() if email and email.strip() else None
+
+    if not clean_order_id or (not clean_phone and not clean_email):
+        return Command(
+            update={
+                "messages": [
+                    ToolMessage(
+                        content=json.dumps(
+                            {
+                                "verified": False,
+                                "error": "Tier 2 verification requires Order ID AND a valid registered mobile number or email.",
+                            }
+                        ),
+                        tool_call_id=tool_call_id,
+                    )
+                ]
+            }
+        )
+
+    conditions = []
+    params: dict[str, Any] = {"order_id": clean_order_id}
+    if clean_phone:
+        conditions.append("u.phone = :phone")
+        params["phone"] = clean_phone
+    if clean_email:
+        conditions.append("LOWER(u.email) = :email")
+        params["email"] = clean_email
+
+    where_match = " OR ".join(conditions)
+    engine = await _get_sql_engine()
+    async with engine.connect() as conn:
+        row = (
+            (
+                await conn.execute(
+                    text(
+                        f"""
+                    SELECT o.order_id, o.user_id, u.full_name, u.phone, u.email
+                    FROM processed.orders o
+                    JOIN processed.users u ON u.user_id = o.user_id
+                    WHERE UPPER(o.order_id) = :order_id
+                      AND ({where_match})
+                    """
+                    ),
+                    params,
+                )
+            )
+            .mappings()
+            .first()
+        )
+
+    if not row:
+        return _record_failed_verification(
+            current=current,
+            tool_call_id=tool_call_id,
+            reason="Order ID and registered mobile/email combination did not match.",
+        )
+
+    updated = CustomerVerification(
+        tier=2,
+        verified_user_id=row["user_id"],
+        verified_order_id=row["order_id"],
+        phone=row["phone"],
+        email=row["email"],
+        failed_attempts=0,
+        is_locked_out=False,
+        otp_verified=current.otp_verified,
+    )
+    payload = {
+        "verified": True,
+        "tier": 2,
+        "customer_name": row["full_name"],
+        "verified_order_id": row["order_id"],
+    }
+    return Command(
+        update={
+            "verification": updated.model_dump(),
+            "messages": [ToolMessage(content=json.dumps(payload), tool_call_id=tool_call_id)],
+        }
+    )
+
+
+@tool
+async def lookup_order_status(
+    state: Annotated[dict[str, Any], InjectedState],
+    order_id: str | None = None,
+) -> dict[str, Any]:
+    """Look up live order status, courier, AWB tracking, and line items for a verified customer.
+
+    Requires at least Tier 1 verification. Street address, phone, email, and wallet details
+    remain masked until Tier 2 verification succeeds (Doc 06).
+    """
+    current = _current_verification(state)
+    if current.is_locked_out:
+        return {
+            "found": False,
+            "is_locked_out": True,
+            "error": "Verification is locked after 2 consecutive failed attempts.",
+        }
+    if current.tier < 1 or not current.verified_user_id:
+        return {
+            "found": False,
+            "verification_required": True,
+            "error": "Tier 1 verification required. Verify with Order ID (BO-XXXXXX) or registered 10-digit mobile first.",
+        }
+
+    target_order_id = order_id.strip().upper() if order_id and order_id.strip() else current.verified_order_id
+
+    engine = await _get_sql_engine()
+    async with engine.connect() as conn:
+        if target_order_id:
+            order_row = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        SELECT o.*, u.full_name, u.store_credit_balance_inr
+                        FROM processed.orders o
+                        JOIN processed.users u ON u.user_id = o.user_id
+                        WHERE UPPER(o.order_id) = :order_id AND o.user_id = :user_id
+                        """
+                        ),
+                        {"order_id": target_order_id, "user_id": current.verified_user_id},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+        else:
+            order_row = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        SELECT o.*, u.full_name, u.store_credit_balance_inr
+                        FROM processed.orders o
+                        JOIN processed.users u ON u.user_id = o.user_id
+                        WHERE o.user_id = :user_id
+                        ORDER BY o.created_at DESC
+                        LIMIT 1
+                        """
+                        ),
+                        {"user_id": current.verified_user_id},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+
+        if not order_row:
+            return {"found": False, "error": f"No order found for verified account matching '{target_order_id}'."}
+
+        item_rows = (
+            (
+                await conn.execute(
+                    text(
+                        """
+                    SELECT sku, item_type, item_name, quantity, unit_price_inr, line_total_inr, batch_code
+                    FROM processed.order_items
+                    WHERE order_id = :order_id
+                    ORDER BY id
+                    """
+                    ),
+                    {"order_id": order_row["order_id"]},
+                )
+            )
+            .mappings()
+            .all()
+        )
+
+    shipping_addr = order_row["shipping_address"] or {}
+    items = [
+        {
+            "sku": item["sku"],
+            "item_type": item["item_type"],
+            "item_name": item["item_name"],
+            "quantity": item["quantity"],
+            "unit_price_inr": float(item["unit_price_inr"]),
+            "line_total_inr": float(item["line_total_inr"]),
+            **({"batch_code": item["batch_code"]} if current.tier >= 2 else {}),
+        }
+        for item in item_rows
+    ]
+
+    result: dict[str, Any] = {
+        "found": True,
+        "verification_tier": current.tier,
+        "order_id": order_row["order_id"],
+        "customer_name": order_row["full_name"],
+        "status": order_row["status"],
+        "payment_method": order_row["payment_method"],
+        "payment_status": order_row["payment_status"],
+        "amount_payable_inr": float(order_row["amount_payable_inr"]),
+        "courier_partner": order_row["courier_partner"],
+        "awb_number": order_row["awb_number"],
+        "delivery_zone": order_row["delivery_zone"],
+        "delivery_city_state": f"{shipping_addr.get('city', '')}, {shipping_addr.get('state', '')}".strip(", "),
+        "expected_delivery_date": str(order_row["expected_delivery_date"])
+        if order_row["expected_delivery_date"]
+        else None,
+        "dispatched_at": order_row["dispatched_at"].isoformat() if order_row["dispatched_at"] else None,
+        "delivered_at": order_row["delivered_at"].isoformat() if order_row["delivered_at"] else None,
+        "items": items,
+    }
+
+    if current.tier >= 2:
+        result["shipping_address"] = shipping_addr
+        result["store_credit_used_inr"] = float(order_row["store_credit_used_inr"])
+        result["store_credit_balance_inr"] = float(order_row["store_credit_balance_inr"])
+
+    return result
