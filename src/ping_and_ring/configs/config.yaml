@@ -37,9 +37,14 @@ embedding:
     model: "google:gemini-embedding-2"
     model_kwargs:
       dimension: 768
-    text_splitting_kwargs:
-      chunk_size: 512
-      chunk_overlap: 50
+    markdown_splitting_kwargs:
+      headers_to_split_on:
+        - ["##", "h2"]
+        - ["###", "h3"]
+      strip_headers: false
+    text_splitting_kwargs: # Text splitting is mostly a fallback (kept large chunk_size, so markdown headers accomodated.)
+      chunk_size: 1800
+      chunk_overlap: 150
       separators: ["\n\n", "\n", ". ", " ", ""]
 
 sql_database:
@@ -55,7 +60,7 @@ vector_store:
         id_column: "id"
         content_column: "content"
         embedding_column: "embedding"
-        metadata_columns: ["doc_type"]
+        metadata_columns: ["doc_type", "doc_id", "category"]
         metadata_json_column: "metadata"
       ingested_files:
 
@@ -63,11 +68,10 @@ rag:
   defaults:
     k: 5 # Number of nearest neighbors to retrieve during similarity search
     doc_type_mapping:
-      product_usage_ingredients_sensitivity: "product"
-      order_cancellation_modification: "order"
-      returns_refunds_hygiene: "returns"
-      bundles_offers_payment: "policy"
-      shipping_delivery_transit_damage: "policy"
-      customer_verification_human_escalation: "human_escalation"
       company_profile: "general"
-    
+      shipping_delivery_transit_damage: "policy"
+      returns_refunds_hygiene: "returns"
+      order_cancellation_modification: "order"
+      product_usage_ingredients_sensitivity: "product"
+      bundles_offers_payment: "policy"
+      customer_verification_human_escalation: "human_escalation"

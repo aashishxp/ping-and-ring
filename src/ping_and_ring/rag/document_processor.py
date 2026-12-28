@@ -8,16 +8,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import pymupdf
+import yaml
 from langchain_core.documents import Document
-from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_text_splitters import MarkdownHeaderTextSplitter, RecursiveCharacterTextSplitter
 
 from ping_and_ring.config import settings
 from ping_and_ring.constants import BAREONN_DOCUMENTS_DIR, PROJECT_ROOT
 from ping_and_ring.utils.exception import AgentException
 from ping_and_ring.utils.logger import get_logger
 
-SUPPORTED_EXTENSIONS = frozenset({".pdf", ".md", ".txt"})
+SUPPORTED_EXTENSIONS = frozenset({".md", ".pdf", ".txt"})
 _READ_CHUNK_BYTES = 65_536
 
 
@@ -59,6 +59,7 @@ def compute_config_hash(embedding_defaults: dict[str, Any]) -> str:
     relevant = {
         "model": embedding_defaults.get("model"),
         "model_kwargs": dict(embedding_defaults.get("model_kwargs", {})),
+        "markdown_splitting_kwargs": dict(embedding_defaults.get("markdown_splitting_kwargs", {})),
         "text_splitting_kwargs": dict(embedding_defaults.get("text_splitting_kwargs", {})),
     }
     payload = json.dumps(relevant, sort_keys=True, separators=(",", ":"))
@@ -81,13 +82,73 @@ def resolve_source_id(file_path: Path, base_dir: Path = PROJECT_ROOT) -> str:
         return resolved_file.as_posix()
 
 
+_NUMERIC_PREFIX_RE = re.compile(r"^\d+_")
 _VERSION_SUFFIX_RE = re.compile(r"_v\d+$")
+_FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*(?:\n|$)", re.DOTALL)
+
+FRONTMATTER_FIELDS: tuple[str, ...] = (
+    "doc_id",
+    "policy_code",
+    "title",
+    "version",
+    "effective_date",
+    "category",
+    "verification_tier_default",
+    "applies_to_channels",
+    "keywords",
+)
+DEFAULT_MARKDOWN_HEADERS: list[tuple[str, str]] = [("##", "h2"), ("###", "h3")]
 
 
-def resolve_doc_type(file_path: Path, doc_type_mapping: dict[str, str]) -> str:
-    """Deterministically resolves doc_type from config mapping using the unversioned stem."""
-    base_name = _VERSION_SUFFIX_RE.sub("", file_path.stem)
-    for candidate in (file_path.name, file_path.stem, base_name):
+def parse_yaml_frontmatter(text: str) -> tuple[dict[str, Any], str]:
+    """Parses YAML frontmatter at the top of a Markdown file and returns (metadata, body)."""
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    match = _FRONTMATTER_RE.match(normalized)
+    if not match:
+        return {}, normalized
+
+    parsed = yaml.safe_load(match.group(1))
+    metadata: dict[str, Any] = {}
+    if isinstance(parsed, dict):
+        metadata = {
+            field: parsed[field] for field in FRONTMATTER_FIELDS if field in parsed and parsed[field] is not None
+        }
+
+    body = normalized[match.end() :]
+    return metadata, body
+
+
+def format_breadcrumb(metadata: dict[str, Any], header_keys: list[str]) -> str:
+    """Formats a chunk breadcrumb like '[DOC-00 | Title > Section > Subsection]'."""
+    doc_id = str(metadata.get("doc_id") or "").strip()
+    title = str(metadata.get("title") or "").strip()
+    headings = [str(metadata[key]).strip() for key in header_keys if metadata.get(key)]
+
+    header_parts = [part for part in (title, *headings) if part]
+    right_side = " > ".join(header_parts)
+
+    if doc_id and right_side:
+        return f"[{doc_id} | {right_side}]"
+    if doc_id:
+        return f"[{doc_id}]"
+    if right_side:
+        return f"[{right_side}]"
+    return ""
+
+
+def resolve_doc_type(
+    file_path: Path,
+    doc_type_mapping: dict[str, str],
+    category: str | None = None,
+) -> str:
+    """Deterministically resolves doc_type from config mapping or frontmatter category."""
+    stem_no_prefix = _NUMERIC_PREFIX_RE.sub("", file_path.stem)
+    base_name = _VERSION_SUFFIX_RE.sub("", stem_no_prefix)
+    candidates = [file_path.name, file_path.stem, stem_no_prefix, base_name]
+    if category:
+        candidates.append(category)
+
+    for candidate in candidates:
         if candidate in doc_type_mapping:
             return str(doc_type_mapping[candidate])
     raise ValueError(
@@ -117,7 +178,18 @@ class DocumentProcessor:
         self.base_dir = base_dir
         self.config_hash = compute_config_hash(self.embedding_defaults)
 
+        md_kwargs = dict(self.embedding_defaults.get("markdown_splitting_kwargs", {}))
+        raw_headers = md_kwargs.get("headers_to_split_on", DEFAULT_MARKDOWN_HEADERS)
+        self.markdown_headers = [(str(marker), str(name)) for marker, name in raw_headers]
+        self.markdown_header_keys = [name for _, name in self.markdown_headers]
+        self.markdown_splitter = MarkdownHeaderTextSplitter(
+            headers_to_split_on=self.markdown_headers,
+            strip_headers=bool(md_kwargs.get("strip_headers", False)),
+        )
+
+        # Fallback recursive splitter for oversized Markdown sections and non-Markdown files
         splitting_kwargs = dict(self.embedding_defaults.get("text_splitting_kwargs", {}))
+        self.max_markdown_section_chars = int(splitting_kwargs.get("chunk_size", 1800))
         self.text_splitter = RecursiveCharacterTextSplitter(**splitting_kwargs)
 
     # ------------------------------------------------------------------
@@ -141,7 +213,16 @@ class DocumentProcessor:
             raise ValueError(f"Unsupported file extension '{ext}' for {path.name}. Supported: {supported}")
 
         resolved_source_id = source_id or resolve_source_id(path, base_dir=self.base_dir)
-        resolved_doc_type = doc_type or resolve_doc_type(path, self.doc_type_mapping)
+        frontmatter_category: str | None = None
+        if doc_type is None and ext == ".md":
+            frontmatter, _ = parse_yaml_frontmatter(path.read_text(encoding="utf-8"))
+            raw_cat = frontmatter.get("category")
+            frontmatter_category = str(raw_cat) if raw_cat is not None else None
+        resolved_doc_type = doc_type or resolve_doc_type(
+            path,
+            self.doc_type_mapping,
+            category=frontmatter_category,
+        )
         file_hash = compute_file_hash(path)
 
         return FileMetadata(
@@ -159,8 +240,28 @@ class DocumentProcessor:
     def _load_sections(self, file_path: Path) -> list[tuple[str, dict[str, Any]]]:
         """Extracts text sections and section-level metadata from a supported file."""
         ext = file_path.suffix.lower()
-        if ext == ".pdf":
+        if ext == ".md":
+            frontmatter, body = parse_yaml_frontmatter(file_path.read_text(encoding="utf-8"))
+            normalized_body = normalize_text(body)
+            if not normalized_body:
+                return []
+
+            header_docs = self.markdown_splitter.split_text(normalized_body)
             sections: list[tuple[str, dict[str, Any]]] = []
+            for header_doc in header_docs:
+                text = normalize_text(header_doc.page_content)
+                if not text:
+                    continue
+                heading_meta = {
+                    key: header_doc.metadata[key] for key in self.markdown_header_keys if key in header_doc.metadata
+                }
+                sections.append((text, {**frontmatter, **heading_meta, "_is_markdown": True}))
+            return sections
+
+        if ext == ".pdf":
+            import pymupdf
+
+            sections = []
             with pymupdf.open(file_path) as pdf:
                 for page_num, page in enumerate(pdf, start=1):
                     text = normalize_text(page.get_text("text"))
@@ -168,7 +269,7 @@ class DocumentProcessor:
                         sections.append((text, {"page": page_num}))
             return sections
 
-        if ext in {".md", ".txt"}:
+        if ext == ".txt":
             text = normalize_text(file_path.read_text(encoding="utf-8"))
             return [(text, {})] if text else []
 
@@ -185,8 +286,17 @@ class DocumentProcessor:
             chunk_index = 0
 
             for section_text, section_meta in sections:
-                for raw_chunk in self.text_splitter.split_text(section_text):
-                    normalized_chunk = normalize_text(raw_chunk)
+                is_markdown = bool(section_meta.pop("_is_markdown", False))
+                if is_markdown and len(section_text) <= self.max_markdown_section_chars:
+                    raw_chunks = [section_text]
+                else:
+                    raw_chunks = self.text_splitter.split_text(section_text)
+
+                breadcrumb = format_breadcrumb(section_meta, self.markdown_header_keys) if is_markdown else ""
+
+                for raw_chunk in raw_chunks:
+                    chunk_text = f"{breadcrumb}\n\n{raw_chunk}" if breadcrumb else raw_chunk
+                    normalized_chunk = normalize_text(chunk_text)
                     if not normalized_chunk:
                         continue
 

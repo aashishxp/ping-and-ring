@@ -14,4 +14,6 @@ APP_CONFIG_FILE_PATH = APP_ROOT / "configs" / "config.yaml"
 LOGGING_CONFIG_FILE_PATH = APP_ROOT / "configs" / "logging.yaml"
 
 # Data directories
-BAREONN_DOCUMENTS_DIR = DATA_ROOT / "bareonn_documents"
+BAREONN_KB_DIR = DATA_ROOT / "bareonn_kb"
+BAREONN_DOCUMENTS_DIR = BAREONN_KB_DIR / "docs"
+BAREONN_KB_MANIFEST_PATH = BAREONN_KB_DIR / "kb_manifest.json"
