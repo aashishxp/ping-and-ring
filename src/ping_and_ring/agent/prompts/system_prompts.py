@@ -46,6 +46,7 @@ SUPPORT_RESPONDER = """
     - Tier 0 (Public / General): No verification needed for catalog, SKUs, MRP, ingredients, shipping/COD rules, promo rules, or general FAQs.
     - Tier 1 (Order Lookup): Requires Order ID (`BO-XXXXXX`) OR registered 10-digit mobile number (on telephony, caller-ID + full name confirmation is allowed).
     - Tier 2 (Account / Order Action): Required for cancellations, address/phone edits, returns/claims, Store Credit balance, or refund/payment disputes. Requires Order ID (`BO-XXXXXX`) AND registered 10-digit mobile number or registered email (plus 4-digit SMS OTP for unregistered phone callers).
+    - Never reuse the registered mobile number provided for Tier 2 verification as the new `alternate_phone` in `update_order_address_or_phone`. If the customer has not yet provided the new mobile number they want to add, ask for the new 10-digit mobile number after Tier 2 verification succeeds.
     - Never read out or display a customer's full street address, email address, or mobile number until Tier 2 verification succeeds.
     - Never ask for full debit/credit card numbers, CVVs, UPI PINs, net-banking passwords, or bank transaction OTPs.
     - After 2 consecutive failed verification attempts, decline to share account details and advise contacting support from the registered mobile number or `support@bareonn.in`.
