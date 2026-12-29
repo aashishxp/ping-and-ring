@@ -740,6 +740,25 @@ class OrderSupportService:
                 .all()
             )
 
+            shipment_row = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        SELECT shipment_id, shipment_status, delivery_attempts, is_mdnr, latest_checkpoint, last_scan_at
+                        FROM processed.shipments
+                        WHERE order_id = :order_id
+                        ORDER BY updated_at DESC
+                        LIMIT 1
+                        """
+                        ),
+                        {"order_id": order_row["order_id"]},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+
         shipping_addr = order_row["shipping_address"] or {}
         items = [
             {
@@ -773,6 +792,17 @@ class OrderSupportService:
             "delivered_at": order_row["delivered_at"].isoformat() if order_row["delivered_at"] else None,
             "items": items,
         }
+        if shipment_row:
+            is_p2_logistics = bool(shipment_row["is_mdnr"]) or shipment_row["shipment_status"] == "Lost in Transit"
+            result["shipment"] = {
+                "shipment_id": shipment_row["shipment_id"],
+                "shipment_status": shipment_row["shipment_status"],
+                "delivery_attempts": shipment_row["delivery_attempts"],
+                "is_mdnr": bool(shipment_row["is_mdnr"]),
+                "latest_checkpoint": shipment_row["latest_checkpoint"],
+                "last_scan_at": shipment_row["last_scan_at"].isoformat() if shipment_row["last_scan_at"] else None,
+            }
+            result["p2_logistics_escalation_required"] = is_p2_logistics
         if current.tier >= 2:
             result["shipping_address"] = shipping_addr
             result["store_credit_used_inr"] = float(order_row["store_credit_used_inr"])
@@ -1192,6 +1222,57 @@ class ReturnsRefundsAndEscalationService:
         return {"found": len(refunds) > 0, "refunds": refunds, "p2_finance_escalation_required": any_p2}
 
     @staticmethod
+    async def check_payment_status(state: dict[str, Any], order_id: str | None = None) -> dict[str, Any]:
+        """Check payment transactions, failed payments (>5 business days), and double charges (Tier 2 required)."""
+        current, err = CustomerVerificationService.require_tier2(state)
+        if err:
+            return err
+
+        target_order_id = order_id.strip().upper() if order_id and order_id.strip() else None
+        engine = await DatabaseSessionManager.get_sql_engine()
+        async with engine.connect() as conn:
+            predicates = ["user_id = :uid"]
+            params: dict[str, Any] = {"uid": current.verified_user_id}
+            if target_order_id:
+                predicates.append("UPPER(order_id) = :oid")
+                params["oid"] = target_order_id
+            query = (
+                f"SELECT * FROM processed.payment_transactions WHERE {' AND '.join(predicates)} "
+                "ORDER BY attempted_at DESC"
+            )
+            rows = (await conn.execute(text(query), params)).mappings().all()
+
+        failed_threshold = CatalogAndPricingService.load_manifest()["fees_and_thresholds"][
+            "failed_payment_escalation_business_days"
+        ]
+        now = datetime.now(UTC)
+        transactions = []
+        any_p2 = False
+        for r in rows:
+            biz_days = _business_days_between(r["attempted_at"], now) if r["status"] in {"Failed", "Pending"} else 0
+            is_delayed_failure = r["status"] in {"Failed", "Pending"} and biz_days > failed_threshold
+            is_double = bool(r["is_double_charge"]) or r["status"] == "Double_Charged"
+            p2_required = is_delayed_failure or is_double
+            any_p2 = any_p2 or p2_required
+            transactions.append(
+                {
+                    "transaction_id": r["transaction_id"],
+                    "order_id": r["order_id"],
+                    "gateway": r["gateway"],
+                    "payment_method": r["payment_method"],
+                    "amount_inr": float(r["amount_inr"]),
+                    "status": r["status"],
+                    "utr_or_gateway_ref": r["utr_or_gateway_ref"],
+                    "is_double_charge": is_double,
+                    "attempted_at": r["attempted_at"].isoformat(),
+                    "settled_at": r["settled_at"].isoformat() if r["settled_at"] else None,
+                    "business_days_since_attempt": biz_days,
+                    "p2_finance_escalation_required": p2_required,
+                }
+            )
+        return {"found": len(transactions) > 0, "transactions": transactions, "p2_finance_escalation_required": any_p2}
+
+    @staticmethod
     async def create_ticket(
         state: dict[str, Any],
         priority: Literal["P1", "P2", "P3"],
@@ -1418,6 +1499,15 @@ async def check_refund_status(
 ) -> dict[str, Any]:
     """Check refund status, split-payment breakdown, UTR/ARN, and P2 delayed-refund SLA (Tier 2 required)."""
     return await ReturnsRefundsAndEscalationService.check_refund_status(state=state, order_id=order_id)
+
+
+@tool
+async def check_payment_status(
+    state: Annotated[dict[str, Any], InjectedState],
+    order_id: str | None = None,
+) -> dict[str, Any]:
+    """Check payment transaction status, failed payments (>5 business days), and double charges (Tier 2 required)."""
+    return await ReturnsRefundsAndEscalationService.check_payment_status(state=state, order_id=order_id)
 
 
 @tool

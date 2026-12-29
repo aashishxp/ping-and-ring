@@ -14,6 +14,7 @@ from ping_and_ring.agent.state import PingAndRingAgentState
 from ping_and_ring.agent.tools import (
     calculate_order_quote,
     cancel_order_pre_dispatch,
+    check_payment_status,
     check_refund_status,
     create_support_ticket,
     escalate_to_human_agent,
@@ -38,6 +39,7 @@ SHARED_SUPPORT_TOOLS = [
     update_order_address_or_phone,
     initiate_return_or_claim,
     check_refund_status,
+    check_payment_status,
     create_support_ticket,
     escalate_to_human_agent,
 ]
