@@ -4,6 +4,41 @@ This document defines the collaboration workflow, architecture conventions, and 
 
 ---
 
+## 0. Project Overview & Structure
+
+**`ping-and-ring`** is an autonomous AI agent supporting both text chat (`ping`) and real-time voice calling (`ring`), built on Python 3.13+, LangGraph, FastAPI, and PostgreSQL (`pgvector` + SQL).
+
+```text
+ping-and-ring/
+├── src/ping_and_ring/
+│   ├── agent/
+│   │   ├── model_garden/   # LLM/provider wrappers and model selection
+│   │   ├── prompts/        # System and sub-agent prompt templates
+│   │   ├── sub_agents/     # Ping (text) and Ring (voice) sub-agent graphs
+│   │   └── ...             # graph.py, nodes.py, edges.py, state.py, tools.py, schema.py, ping_and_ring_agent.py
+│   ├── configs/            # YAML configuration (config.yaml, logging.yaml)
+│   ├── constants/          # Project-wide constants
+│   ├── db/                 # Async PostgreSQL engine and query/service layer
+│   ├── rag/                # Document processing, pgvector store, and RAG pipeline
+│   ├── utils/              # Shared helpers, custom exceptions, and logging
+│   ├── config.py           # Settings & secret loaders
+│   ├── schema.py           # Top-level shared schemas
+│   └── main.py             # Application entry point
+├── scripts/                # Dev/studio scripts and SQL DDL/DML (scripts/sql/ddl, scripts/sql/dml)
+├── data/                   # Reference datasets, KB docs, and scratch/TODO.md
+├── tests/                  # Pytest unit and integration tests
+├── references/             # Reference materials
+├── artifacts/              # Generated outputs (do not store source datasets or KB docs here)
+├── .github/                # CI/workflow definitions
+├── Dockerfile              # Container image definition
+├── langgraph.json          # LangGraph CLI/server graph configuration
+├── pyproject.toml          # Dependencies, ruff/pytest config, and CLI entry points
+├── .pre-commit-config.yaml # Pre-commit hooks
+└── .env.example            # Required environment variable template
+```
+
+---
+
 ## 1. Collaboration & Workflow (Always Follow)
 
 - **Discuss → Plan → Step-by-step**:
