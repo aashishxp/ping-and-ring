@@ -29,6 +29,7 @@ class AppSettings:
         self.embedding_defaults = self._raw_config["embedding"]["defaults"]
         self.database_defaults = self._raw_config["sql_database"]["defaults"]
         self.vector_store_defaults = self._raw_config["vector_store"]["defaults"]
+        self.object_storage_defaults = self._raw_config["object_storage"]["defaults"]
         self.rag_defaults = self._raw_config["rag"]["defaults"]
 
         # 3. Instantiate the configured LLMs

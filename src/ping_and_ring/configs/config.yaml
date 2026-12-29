@@ -68,6 +68,10 @@ vector_store:
         metadata_json_column: "metadata"
       ingested_files:
 
+object_storage:
+  defaults:
+    bucket: "bareonn-kb"
+
 rag:
   defaults:
     k: 5 # Number of nearest neighbors to retrieve during similarity search
