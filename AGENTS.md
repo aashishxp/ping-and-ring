@@ -18,13 +18,13 @@ ping-and-ring/
 │   │   └── ...             # graph.py, nodes.py, edges.py, state.py, tools.py, schema.py, ping_and_ring_agent.py
 │   ├── configs/            # YAML configuration (config.yaml, logging.yaml)
 │   ├── constants/          # Project-wide constants
-│   ├── db/                 # Async PostgreSQL engine and query/service layer
+│   ├── db/                 # Async PostgreSQL engine, query/service layer, and SQL DDL/DML (sql/ddl/, sql/dml/)
 │   ├── rag/                # Document processing, pgvector store, and RAG pipeline
 │   ├── utils/              # Shared helpers, custom exceptions, and logging
 │   ├── config.py           # Settings & secret loaders
 │   ├── schema.py           # Top-level shared schemas
 │   └── main.py             # Application entry point
-├── scripts/                # Dev/studio scripts and SQL DDL/DML (scripts/sql/ddl, scripts/sql/dml)
+├── scripts/                # Dev/studio scripts, DB bootstrap SQL (enable_pgvector.sql), and one-off/seed DMLs (scripts/sql/)
 ├── data/                   # Reference datasets, KB docs, and scratch/TODO.md
 ├── tests/                  # Pytest unit and integration tests
 ├── references/             # Reference materials
@@ -101,9 +101,9 @@ ping-and-ring/
 
 ## 5. SQL & PostgreSQL Conventions
 
-- **DDL organization**:
-  - Keep one DDL file per table under `scripts/sql/ddl/<schema>/<table>.sql`.
-  - Keep DML/seed scripts under `scripts/sql/dml/` (and clean up temporary seed scripts if requested).
+- **DDL, DML & bootstrap SQL organization**:
+  - Keep one DDL file per table under `src/ping_and_ring/db/sql/ddl/<schema>/<table>.sql`, and project DML files under `src/ping_and_ring/db/sql/dml/`.
+  - Keep one-off DB-admin/bootstrap scripts (such as `enable_pgvector.sql`) and one-off/seed DMLs under `scripts/sql/` (and clean up temporary seed scripts if requested).
 - **Schema documentation**: Include `COMMENT ON TABLE` and `COMMENT ON COLUMN` descriptions on every table and column.
 - **Idempotency & safety**:
   - Use `CREATE SCHEMA IF NOT EXISTS`, `CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, and `ON CONFLICT DO NOTHING`.
