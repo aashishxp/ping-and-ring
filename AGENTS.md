@@ -11,6 +11,7 @@ This document defines the collaboration workflow, architecture conventions, and 
   2. **Draft a phased plan**: Propose an ordered plan (e.g., Phase 1, Phase 2, ...) and wait for approval before writing code.
   3. **Implement one piece at a time**: Execute one approved step/phase at a time, verify it works, and confirm before moving to the next.
 - **Evolving `AGENTS.md`**: Whenever a new convention, guardrail, or architectural pattern is agreed upon during discussion, propose the exact rule addition and ask for user confirmation before updating `AGENTS.md`.
+- **Backlog tracking (`data/scratch/TODO.md`)**: Record newly discussed, deferred, or skipped tasks in `data/scratch/TODO.md`, and check them off when implemented and verified.
 
 ---
 
