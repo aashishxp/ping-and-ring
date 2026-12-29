@@ -13,10 +13,15 @@ from ping_and_ring.agent.schema import HandoffSummary, IntentClassification
 from ping_and_ring.agent.state import PingAndRingAgentState
 from ping_and_ring.agent.tools import (
     calculate_order_quote,
+    cancel_order_pre_dispatch,
+    check_refund_status,
+    create_support_ticket,
     escalate_to_human_agent,
+    initiate_return_or_claim,
     lookup_order_status,
     lookup_product_or_bundle,
     search_knowledge_base,
+    update_order_address_or_phone,
     verify_customer_tier1,
     verify_customer_tier2,
 )
@@ -29,6 +34,11 @@ SHARED_SUPPORT_TOOLS = [
     verify_customer_tier1,
     verify_customer_tier2,
     lookup_order_status,
+    cancel_order_pre_dispatch,
+    update_order_address_or_phone,
+    initiate_return_or_claim,
+    check_refund_status,
+    create_support_ticket,
     escalate_to_human_agent,
 ]
 
