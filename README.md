@@ -1,27 +1,27 @@
-# ping-and-ring
+# 💬📞 ping-and-ring
 
-Autonomous AI customer support agent for **BareONN** capable of both text chatting (`ping`) and real-time voice calling (`ring`), built with Python 3.13+, LangGraph, FastAPI, and PostgreSQL (`pgvector` + SQL).
+Autonomous AI customer support agent for **BareONN** capable of both text chatting (`ping` 💬) and real-time voice calling (`ring` 📞), built with Python 3.13+, LangGraph, FastAPI, and PostgreSQL (`pgvector` + SQL).
 
-## About BareONN
+## 🧴 About BareONN
 
 **BareONN** (*"Just the essentials. Nothing extra. Everyday Men's Self-Care for India."*) is an Indian direct-to-consumer (D2C) men's self-care brand built around simplicity and daily utility—featuring **6 core essentials** across **Hair, Face, and Body** and **4 curated routine bundles**.
 
 `ping-and-ring` powers BareONN's 24x7 omnichannel customer support across **website chat (`ping`)** and **telephony/voice (`ring`)**, handling product and policy FAQs, order tracking, pre-dispatch cancellations, returns/refunds, tiered customer verification, and priority human escalation.
 
-## Key Features
+## ✨ Key Features
 
-- **Multi-channel LangGraph Orchestration**: Routes incoming queries through intent classification to channel-specific sub-agents (`ping_agent` for text, `ring_agent` for voice), supports live channel handoffs (`transfer_to_ring` / `transfer_to_ping`), handles out-of-context queries, and escalates to human support when required.
-- **RAG Knowledge Base (`pgvector`)**: Markdown-aware document chunking and vector similarity search over BareONN policies, product usage, shipping, returns, and escalation guidelines (ingested from local knowledge base documents).
-- **PostgreSQL Operational Services**: Async database layer (`psycopg` + SQLAlchemy) for product catalog & pricing, order/shipment/payment tracking, returns/refunds, and support tickets.
-- **Tiered Customer Verification & PII Protection**: Enforces Tier 0 / Tier 1 / Tier 2 verification rules with masked contact details until verified and automatic lockout after consecutive failed attempts.
-- **Config-Driven Model Garden**: Performance-tiered LLM routing (`fast`, `balanced`, `expert`) and embedding configuration managed in `src/ping_and_ring/configs/config.yaml`.
+- 🔀 **Multi-channel LangGraph Orchestration**: Routes incoming queries through intent classification to channel-specific sub-agents (`ping_agent` for text, `ring_agent` for voice), supports live channel handoffs (`transfer_to_ring` / `transfer_to_ping`), handles out-of-context queries, and escalates to human support when required.
+- 📚 **RAG Knowledge Base (`pgvector`)**: Markdown-aware document chunking and vector similarity search over BareONN policies, product usage, shipping, returns, and escalation guidelines (ingested from local knowledge base documents).
+- 🗄️ **PostgreSQL Operational Services**: Async database layer (`psycopg` + SQLAlchemy) for product catalog & pricing, order/shipment/payment tracking, returns/refunds, and support tickets.
+- 🔐 **Tiered Customer Verification & PII Protection**: Enforces Tier 0 / Tier 1 / Tier 2 verification rules with masked contact details until verified and automatic lockout after consecutive failed attempts.
+- 🧠 **Config-Driven Model Garden**: Performance-tiered LLM routing (`fast`, `balanced`, `expert`) and embedding configuration managed in `src/ping_and_ring/configs/config.yaml`.
 
-## Architecture
+## 🏗️ Architecture
 
 ![Agent Graph](references/agent_graph.png)
 
 <details>
-<summary>Project Structure</summary>
+<summary>📁 Project Structure</summary>
 
 ```text
 ping-and-ring/
@@ -53,28 +53,28 @@ ping-and-ring/
 
 </details>
 
-## Getting Started
+## 🚀 Getting Started
 
-### Prerequisites
+### 📋 Prerequisites
 
 - **Python** `>=3.13`
 - **[uv](https://docs.astral.sh/uv/)** for dependency and environment management
 - **PostgreSQL** with the `pgvector` extension enabled
 
-### 1. Clone the Repository
+### 1. 📥 Clone the Repository
 
 ```sh
 git clone https://github.com/aashishxp/ping-and-ring.git
 cd ping-and-ring
 ```
 
-### 2. Install Dependencies
+### 2. 📦 Install Dependencies
 
 ```sh
 uv sync
 ```
 
-### 3. Configure Environment Variables
+### 3. 🔑 Configure Environment Variables
 
 Copy `.env.example` to `.env` and populate your API keys and database credentials:
 
@@ -83,18 +83,18 @@ cp .env.example .env
 ```
 
 Required and optional variables:
-- **LLM Providers** *(pick any provider(s) you want)*: Set `GOOGLE_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`, or `GOOGLE_CLOUD_PROJECT` (for GCP project-based auth), and configure the `fast`, `balanced`, and `expert` models in `src/ping_and_ring/configs/config.yaml`.
-- **Database** *(Required)*: `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`
-- **Object Storage** *(Optional)*: `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` (used by `scripts/download_s3_data.py`; default bucket is configured under `object_storage.defaults.bucket` in `src/ping_and_ring/configs/config.yaml`)
-- **Observability** *(Optional)*: `LANGSMITH_TRACING`, `LANGSMITH_ENDPOINT`, `LANGSMITH_API_KEY`, `LANGSMITH_AGENT_ID`, `LANGSMITH_AGENT_ENVIRONMENT`
+- 🤖 **LLM Providers** *(pick any provider(s) you want)*: Set `GOOGLE_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`, or `GOOGLE_CLOUD_PROJECT` (for GCP project-based auth), and configure the `fast`, `balanced`, and `expert` models in `src/ping_and_ring/configs/config.yaml`.
+- 🐘 **Database** *(Required)*: `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`
+- ☁️ **Object Storage** *(Optional)*: `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` (used by `scripts/download_s3_data.py`; default bucket is configured under `object_storage.defaults.bucket` in `src/ping_and_ring/configs/config.yaml`)
+- 📊 **Observability** *(Optional)*: `LANGSMITH_TRACING`, `LANGSMITH_ENDPOINT`, `LANGSMITH_API_KEY`, `LANGSMITH_AGENT_ID`, `LANGSMITH_AGENT_ENVIRONMENT`
 
-### 4. Initialize Database & Ingest Knowledge Base
+### 4. 🗄️ Initialize Database & Ingest Knowledge Base
 
 1. **Enable `pgvector` in PostgreSQL**: Install the `pgvector` extension on your PostgreSQL server, then run `scripts/sql/enable_pgvector.sql` to create the `vector` schema, configure `search_path`, and enable the extension (`CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA vector;`).
 2. **Create Tables**: Apply the SQL DDL scripts under `src/ping_and_ring/db/sql/ddl/vector/` and `src/ping_and_ring/db/sql/ddl/processed/` to your PostgreSQL database.
 3. **Get the Knowledge Base Data**: Ensure the BareONN knowledge base files are placed in `data/bareonn_kb/` (with Markdown docs under `data/bareonn_kb/docs/`):
-   - **Public starter dataset**: Download [bareonn_kb.zip](https://github.com/aashishxp/datasets/blob/main/bareonn_kb.zip) and extract it into `data/bareonn_kb/`.
-   - **S3-compatible object storage** *(optional)*: If you host the files in an S3 bucket, sync them with:
+   - 📦 **Public starter dataset**: Download [bareonn_kb.zip](https://github.com/aashishxp/datasets/blob/main/bareonn_kb.zip) and extract it into `data/bareonn_kb/`.
+   - ☁️ **S3-compatible object storage** *(optional)*: If you host the files in an S3 bucket, sync them with:
 
 ```sh
 uv run python scripts/download_s3_data.py
@@ -114,15 +114,15 @@ You can also ingest a single file or override the document type:
 uv run python scripts/ingest_documents.py --file path/to/doc.md --doc-type policy
 ```
 
-## Running the Agent
+## ▶️ Running the Agent
 
-### Interactive CLI
+### 💻 Interactive CLI
 
 ```sh
 uv run python -m ping_and_ring.main
 ```
 
-### LangGraph Studio
+### 🧪 LangGraph Studio
 
 Start the local LangGraph dev server (configured via `langgraph.json` -> `scripts/studio.py:graph`):
 
@@ -130,13 +130,13 @@ Start the local LangGraph dev server (configured via `langgraph.json` -> `script
 uv run langgraph dev
 ```
 
-### Regenerate Agent Graph Diagram
+### 🖼️ Regenerate Agent Graph Diagram
 
 ```sh
 uv run python scripts/generate_agent_graph.py
 ```
 
-## Development & Checks
+## 🛠️ Development & Checks
 
 Run linting, formatting checks, and tests using `uv`:
 
