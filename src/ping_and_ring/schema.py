@@ -21,19 +21,32 @@ class AppDetails(BaseModel):
 class SecretSettings(BaseSettings):
     """Loads and validates keys strictly from the local environment or .env file."""
 
-    # Project IDs
-    google_cloud_project: SecretStr | None = None
-
-    # API Keys
+    # LLM & Embedding Providers (set only the provider(s) configured in config.yaml)
     google_api_key: SecretStr | None = None
     openai_api_key: SecretStr | None = None
     groq_api_key: SecretStr | None = None
 
-    # Database Configuration
+    # PostgreSQL Database (Required)
     db_host: SecretStr | None = None
     db_name: SecretStr | None = None
     db_user: SecretStr | None = None
     db_password: SecretStr | None = None
+
+    # Optional: GCP Project Auth (alternative to google_api_key for Vertex AI / GCP)
+    google_cloud_project: SecretStr | None = None
+
+    # Optional: S3-Compatible Object Storage (media artifacts & KB downloads)
+    aws_endpoint_url_s3: str | None = None
+    aws_access_key_id: SecretStr | None = None
+    aws_secret_access_key: SecretStr | None = None
+    aws_region: str | None = None
+
+    # Optional: LangSmith Tracing & Observability
+    langsmith_tracing: bool = False
+    langsmith_endpoint: str | None = None
+    langsmith_api_key: SecretStr | None = None
+    langsmith_agent_id: str | None = None
+    langsmith_agent_environment: str | None = None
 
     @property
     def connection_url(self) -> URL:
