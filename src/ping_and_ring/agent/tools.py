@@ -3,6 +3,8 @@
 import asyncio
 import json
 import re
+import secrets
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from functools import lru_cache
 from typing import Annotated, Any, Literal
@@ -141,6 +143,48 @@ def _current_verification(state: dict[str, Any] | None) -> CustomerVerification:
     """Parse CustomerVerification from agent state, returning defaults if absent."""
     raw = (state or {}).get("verification") or {}
     return CustomerVerification.model_validate(raw)
+
+
+def _require_tier2(state: dict[str, Any] | None) -> tuple[CustomerVerification, dict[str, Any] | None]:
+    """Validate that the session is not locked out and has completed Tier 2 verification."""
+    current = _current_verification(state)
+    if current.is_locked_out:
+        return current, {
+            "success": False,
+            "is_locked_out": True,
+            "error": "Verification is locked after 2 consecutive failed attempts. Please contact support@bareonn.in.",
+        }
+    if current.tier < 2 or not current.verified_user_id:
+        return current, {
+            "success": False,
+            "verification_required": True,
+            "required_tier": 2,
+            "error": (
+                "Tier 2 verification required for this action. "
+                "Please verify with Order ID (BO-XXXXXX) AND registered mobile number or email."
+            ),
+        }
+    return current, None
+
+
+def _generate_id(prefix: str) -> str:
+    """Generate a compact 5-digit prefixed identifier (e.g., TKT-48291)."""
+    return f"{prefix}-{secrets.randbelow(90000) + 10000}"
+
+
+def _business_days_between(start: datetime, end: datetime) -> int:
+    """Count Mon-Sat business days elapsed between two UTC/aware datetimes (BareONN Mon-Sat calendar)."""
+    start_date = start.astimezone(UTC).date()
+    end_date = end.astimezone(UTC).date()
+    if end_date <= start_date:
+        return 0
+    days = 0
+    cur = start_date + timedelta(days=1)
+    while cur <= end_date:
+        if cur.weekday() != 6:  # Exclude Sunday
+            days += 1
+        cur += timedelta(days=1)
+    return days
 
 
 def _record_failed_verification(
@@ -878,3 +922,575 @@ async def lookup_order_status(
         result["store_credit_balance_inr"] = float(order_row["store_credit_balance_inr"])
 
     return result
+
+
+@tool
+async def cancel_order_pre_dispatch(
+    state: Annotated[dict[str, Any], InjectedState],
+    order_id: str | None = None,
+) -> dict[str, Any]:
+    """Cancel an order pre-dispatch (allowed only when status is 'Order Placed', Doc 03).
+
+    Requires Tier 2 verification. Voids COD orders or initiates a 100% refund for prepaid orders
+    and restores any Store Credit used with 90-day validity.
+    """
+    current, err = _require_tier2(state)
+    if err:
+        return err
+
+    target_order_id = order_id.strip().upper() if order_id and order_id.strip() else current.verified_order_id
+    if not target_order_id:
+        return {"success": False, "error": "Order ID (BO-XXXXXX) is required."}
+
+    engine = await _get_sql_engine()
+    async with engine.begin() as conn:
+        order_row = (
+            (
+                await conn.execute(
+                    text(
+                        """
+                    SELECT * FROM processed.orders
+                    WHERE UPPER(order_id) = :order_id AND user_id = :user_id
+                    FOR UPDATE
+                    """
+                    ),
+                    {"order_id": target_order_id, "user_id": current.verified_user_id},
+                )
+            )
+            .mappings()
+            .first()
+        )
+
+        if not order_row:
+            return {"success": False, "error": f"No order '{target_order_id}' found for verified account."}
+
+        if order_row["status"] != "Order Placed":
+            return {
+                "success": False,
+                "order_id": order_row["order_id"],
+                "current_status": order_row["status"],
+                "error": (
+                    f"Order {order_row['order_id']} is already in '{order_row['status']}' stage and cannot be "
+                    "cancelled pre-dispatch. You may refuse delivery at the doorstep or request an unopened return after delivery."
+                ),
+            }
+
+        is_prepaid = order_row["payment_method"] == "prepaid"
+        new_payment_status = "refunded" if is_prepaid else "voided"
+        await conn.execute(
+            text(
+                """
+                UPDATE processed.orders
+                SET status = 'Cancelled', payment_status = :payment_status, updated_at = now()
+                WHERE order_id = :order_id
+                """
+            ),
+            {"payment_status": new_payment_status, "order_id": order_row["order_id"]},
+        )
+
+        store_credit_used = Decimal(str(order_row["store_credit_used_inr"]))
+        if store_credit_used > 0:
+            await conn.execute(
+                text(
+                    """
+                    UPDATE processed.users
+                    SET store_credit_balance_inr = store_credit_balance_inr + :credit,
+                        store_credit_expires_at = GREATEST(
+                            COALESCE(store_credit_expires_at, now()),
+                            now() + interval '90 days'
+                        ),
+                        updated_at = now()
+                    WHERE user_id = :user_id
+                    """
+                ),
+                {"credit": store_credit_used, "user_id": current.verified_user_id},
+            )
+
+        refund_id: str | None = None
+        prepaid_refund = Decimal(str(order_row["amount_payable_inr"])) if is_prepaid else Decimal("0")
+        total_refund = prepaid_refund + store_credit_used
+        if total_refund > 0:
+            refund_id = _generate_id("RFD")
+            destination = "UPI" if is_prepaid else "Store_Credit"
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO processed.refunds (
+                        refund_id, order_id, claim_id, user_id, destination,
+                        prepaid_refund_inr, store_credit_restored_inr, total_refund_inr, status
+                    ) VALUES (
+                        :refund_id, :order_id, NULL, :user_id, :destination,
+                        :prepaid_refund, :store_credit_restored, :total_refund, 'Initiated'
+                    )
+                    """
+                ),
+                {
+                    "refund_id": refund_id,
+                    "order_id": order_row["order_id"],
+                    "user_id": current.verified_user_id,
+                    "destination": destination,
+                    "prepaid_refund": prepaid_refund,
+                    "store_credit_restored": store_credit_used,
+                    "total_refund": total_refund,
+                },
+            )
+
+    return {
+        "success": True,
+        "order_id": order_row["order_id"],
+        "new_status": "Cancelled",
+        "payment_status": new_payment_status,
+        "cancellation_fee_inr": 0,
+        "refund_id": refund_id,
+        "prepaid_refund_inr": float(prepaid_refund),
+        "store_credit_restored_inr": float(store_credit_used),
+    }
+
+
+@tool
+async def update_order_address_or_phone(
+    state: Annotated[dict[str, Any], InjectedState],
+    order_id: str | None = None,
+    line1: str | None = None,
+    city: str | None = None,
+    state_name: str | None = None,
+    pincode: str | None = None,
+    landmark: str | None = None,
+    alternate_phone: str | None = None,
+) -> dict[str, Any]:
+    """Update delivery address or alternate phone for an order (Doc 03).
+
+    Requires Tier 2 verification. Full address/pincode edits are allowed only in 'Order Placed';
+    only landmark/alternate_phone best-effort edits are allowed in 'Packed', 'Dispatched', or 'In Transit'.
+    """
+    current, err = _require_tier2(state)
+    if err:
+        return err
+
+    target_order_id = order_id.strip().upper() if order_id and order_id.strip() else current.verified_order_id
+    if not target_order_id:
+        return {"success": False, "error": "Order ID (BO-XXXXXX) is required."}
+
+    clean_alt_phone = _normalize_indian_mobile(alternate_phone) if alternate_phone else None
+    if alternate_phone and not clean_alt_phone:
+        return {"success": False, "error": "Invalid alternate_phone. Provide a valid 10-digit Indian mobile number."}
+
+    engine = await _get_sql_engine()
+    async with engine.begin() as conn:
+        order_row = (
+            (
+                await conn.execute(
+                    text(
+                        """
+                    SELECT order_id, status, shipping_address
+                    FROM processed.orders
+                    WHERE UPPER(order_id) = :order_id AND user_id = :user_id
+                    FOR UPDATE
+                    """
+                    ),
+                    {"order_id": target_order_id, "user_id": current.verified_user_id},
+                )
+            )
+            .mappings()
+            .first()
+        )
+
+        if not order_row:
+            return {"success": False, "error": f"No order '{target_order_id}' found for verified account."}
+
+        status = order_row["status"]
+        full_edit_fields = any(v is not None for v in (line1, city, state_name, pincode))
+        limited_edit_fields = any(v is not None for v in (landmark, clean_alt_phone))
+
+        if not full_edit_fields and not limited_edit_fields:
+            return {"success": False, "error": "Provide at least one address or phone field to update."}
+
+        if status == "Order Placed":
+            pass
+        elif status in {"Packed", "Dispatched", "In Transit"}:
+            if full_edit_fields:
+                return {
+                    "success": False,
+                    "order_id": order_row["order_id"],
+                    "current_status": status,
+                    "error": (
+                        f"Order {order_row['order_id']} is in '{status}' stage. "
+                        "Full address or pincode changes are locked; only landmark or alternate_phone can be updated."
+                    ),
+                }
+        else:
+            return {
+                "success": False,
+                "order_id": order_row["order_id"],
+                "current_status": status,
+                "error": f"Address/phone edits are not allowed once an order is '{status}'.",
+            }
+
+        addr = dict(order_row["shipping_address"] or {})
+        if line1 is not None:
+            addr["line1"] = line1.strip()
+        if city is not None:
+            addr["city"] = city.strip()
+        if state_name is not None:
+            addr["state"] = state_name.strip()
+        if pincode is not None:
+            addr["pincode"] = pincode.strip()
+        if landmark is not None:
+            addr["landmark"] = landmark.strip()
+        if clean_alt_phone is not None:
+            addr["alternate_phone"] = clean_alt_phone
+
+        await conn.execute(
+            text(
+                """
+                UPDATE processed.orders
+                SET shipping_address = CAST(:shipping_address AS jsonb), updated_at = now()
+                WHERE order_id = :order_id
+                """
+            ),
+            {"shipping_address": json.dumps(addr), "order_id": order_row["order_id"]},
+        )
+
+    return {
+        "success": True,
+        "order_id": order_row["order_id"],
+        "status": status,
+        "updated_shipping_address": addr,
+    }
+
+
+@tool
+async def initiate_return_or_claim(
+    sku: str,
+    claim_type: Literal[
+        "voluntary_return",
+        "first_order_guarantee",
+        "transit_damage",
+        "missing_item",
+        "wrong_item",
+        "expiry_defect",
+        "adverse_reaction",
+    ],
+    state: Annotated[dict[str, Any], InjectedState],
+    resolution_mode: Literal[
+        "store_credit",
+        "original_payment",
+        "cod_payout_link",
+        "free_replacement",
+    ] = "store_credit",
+    order_id: str | None = None,
+    batch_code: str | None = None,
+    notes: str | None = None,
+) -> dict[str, Any]:
+    """Initiate a return or claim for a delivered order after checking Doc 01-04 policy windows.
+
+    Requires Tier 2 verification.
+    """
+    current, err = _require_tier2(state)
+    if err:
+        return err
+
+    target_order_id = order_id.strip().upper() if order_id and order_id.strip() else current.verified_order_id
+    clean_sku = sku.strip().upper()
+    if not target_order_id or not clean_sku:
+        return {"success": False, "error": "Order ID and SKU are required."}
+
+    manifest = load_kb_manifest()
+    fees = manifest["fees_and_thresholds"]
+
+    engine = await _get_sql_engine()
+    async with engine.begin() as conn:
+        order_row = (
+            (
+                await conn.execute(
+                    text(
+                        """
+                    SELECT * FROM processed.orders
+                    WHERE UPPER(order_id) = :order_id AND user_id = :user_id
+                    """
+                    ),
+                    {"order_id": target_order_id, "user_id": current.verified_user_id},
+                )
+            )
+            .mappings()
+            .first()
+        )
+
+        if not order_row:
+            return {"success": False, "error": f"No order '{target_order_id}' found for verified account."}
+        if order_row["status"] != "Delivered" or not order_row["delivered_at"]:
+            return {
+                "success": False,
+                "order_id": order_row["order_id"],
+                "error": f"Returns/claims apply only to Delivered orders (current status: '{order_row['status']}').",
+            }
+
+        item_row = (
+            (
+                await conn.execute(
+                    text(
+                        """
+                    SELECT sku, item_name, batch_code FROM processed.order_items
+                    WHERE order_id = :order_id AND UPPER(sku) = :sku
+                    LIMIT 1
+                    """
+                    ),
+                    {"order_id": order_row["order_id"], "sku": clean_sku},
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if not item_row:
+            return {"success": False, "error": f"SKU '{clean_sku}' was not found in order {order_row['order_id']}."}
+
+        elapsed = datetime.now(UTC) - order_row["delivered_at"].astimezone(UTC)
+        elapsed_hours = elapsed.total_seconds() / 3600.0
+        elapsed_days = elapsed.total_seconds() / 86400.0
+
+        if claim_type in {"transit_damage", "missing_item", "wrong_item"}:
+            max_hours = fees["damage_missing_wrong_window_hours"]
+            if elapsed_hours > max_hours:
+                return {
+                    "success": False,
+                    "error": f"{claim_type} claims must be reported within {max_hours} hours of delivery.",
+                }
+        elif claim_type == "voluntary_return":
+            max_days = fees["voluntary_return_window_days"]
+            if elapsed_days > max_days:
+                return {
+                    "success": False,
+                    "error": f"Voluntary returns are accepted within {max_days} calendar days of delivery.",
+                }
+        elif claim_type == "first_order_guarantee":
+            if not order_row["is_first_order"]:
+                return {
+                    "success": False,
+                    "error": "First-Order Satisfaction Guarantee applies only to a customer's first BareONN order.",
+                }
+            max_days = fees["first_order_guarantee_window_days"]
+            if elapsed_days > max_days:
+                return {
+                    "success": False,
+                    "error": f"First-Order Satisfaction Guarantee applies within {max_days} calendar days of delivery.",
+                }
+        elif claim_type == "expiry_defect":
+            max_days = fees["expiry_claim_window_days"]
+            if elapsed_days > max_days:
+                return {
+                    "success": False,
+                    "error": f"Expiry claims must be reported within {max_days} calendar days of delivery.",
+                }
+        elif claim_type == "adverse_reaction":
+            max_days = fees["adverse_reaction_refund_window_days"]
+            if elapsed_days > max_days:
+                return {
+                    "success": False,
+                    "error": f"Adverse reaction refund claims apply within {max_days} calendar days of delivery.",
+                }
+
+        pickup_fee = Decimal("0.00")
+        if claim_type == "voluntary_return" and resolution_mode in {"original_payment", "cod_payout_link"}:
+            pickup_fee = Decimal(str(fees["voluntary_return_reverse_pickup_fee_inr"]))
+
+        claim_id = _generate_id("CLM")
+        effective_batch = batch_code.strip() if batch_code and batch_code.strip() else item_row["batch_code"]
+        await conn.execute(
+            text(
+                """
+                INSERT INTO processed.returns_and_claims (
+                    claim_id, order_id, user_id, sku, claim_type, status, resolution_mode,
+                    reverse_pickup_fee_inr, batch_code, notes
+                ) VALUES (
+                    :claim_id, :order_id, :user_id, :sku, :claim_type, 'Requested', :resolution_mode,
+                    :pickup_fee, :batch_code, :notes
+                )
+                """
+            ),
+            {
+                "claim_id": claim_id,
+                "order_id": order_row["order_id"],
+                "user_id": current.verified_user_id,
+                "sku": item_row["sku"],
+                "claim_type": claim_type,
+                "resolution_mode": resolution_mode,
+                "pickup_fee": pickup_fee,
+                "batch_code": effective_batch,
+                "notes": notes,
+            },
+        )
+
+    return {
+        "success": True,
+        "claim_id": claim_id,
+        "order_id": order_row["order_id"],
+        "sku": item_row["sku"],
+        "claim_type": claim_type,
+        "status": "Requested",
+        "resolution_mode": resolution_mode,
+        "reverse_pickup_fee_inr": float(pickup_fee),
+        "p1_safety_escalation_required": claim_type == "adverse_reaction",
+    }
+
+
+@tool
+async def check_refund_status(
+    state: Annotated[dict[str, Any], InjectedState],
+    order_id: str | None = None,
+) -> dict[str, Any]:
+    """Check refund status, split-payment breakdown, UTR/ARN, and P2 delayed-refund SLA (Doc 02/06).
+
+    Requires Tier 2 verification.
+    """
+    current, err = _require_tier2(state)
+    if err:
+        return err
+
+    target_order_id = order_id.strip().upper() if order_id and order_id.strip() else current.verified_order_id
+    engine = await _get_sql_engine()
+    async with engine.connect() as conn:
+        if target_order_id:
+            rows = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        SELECT * FROM processed.refunds
+                        WHERE user_id = :user_id AND UPPER(order_id) = :order_id
+                        ORDER BY initiated_at DESC
+                        """
+                        ),
+                        {"user_id": current.verified_user_id, "order_id": target_order_id},
+                    )
+                )
+                .mappings()
+                .all()
+            )
+        else:
+            rows = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        SELECT * FROM processed.refunds
+                        WHERE user_id = :user_id
+                        ORDER BY initiated_at DESC
+                        """
+                        ),
+                        {"user_id": current.verified_user_id},
+                    )
+                )
+                .mappings()
+                .all()
+            )
+
+    manifest = load_kb_manifest()
+    delayed_threshold = manifest["fees_and_thresholds"]["delayed_refund_escalation_business_days_past_initiation"]
+    now = datetime.now(UTC)
+
+    refunds = []
+    any_p2_escalation = False
+    for r in rows:
+        biz_days = _business_days_between(r["initiated_at"], now) if r["status"] in {"Initiated", "Delayed"} else 0
+        is_delayed_sla = r["status"] in {"Initiated", "Delayed"} and biz_days > delayed_threshold
+        if is_delayed_sla:
+            any_p2_escalation = True
+        refunds.append(
+            {
+                "refund_id": r["refund_id"],
+                "order_id": r["order_id"],
+                "claim_id": r["claim_id"],
+                "destination": r["destination"],
+                "prepaid_refund_inr": float(r["prepaid_refund_inr"]),
+                "store_credit_restored_inr": float(r["store_credit_restored_inr"]),
+                "total_refund_inr": float(r["total_refund_inr"]),
+                "utr_or_arn": r["utr_or_arn"],
+                "status": r["status"],
+                "initiated_at": r["initiated_at"].isoformat(),
+                "completed_at": r["completed_at"].isoformat() if r["completed_at"] else None,
+                "business_days_since_initiation": biz_days,
+                "p2_finance_escalation_required": is_delayed_sla,
+            }
+        )
+
+    return {
+        "found": len(refunds) > 0,
+        "refunds": refunds,
+        "p2_finance_escalation_required": any_p2_escalation,
+    }
+
+
+@tool
+async def create_support_ticket(
+    priority: Literal["P1", "P2", "P3"],
+    target_desk: Literal[
+        "Safety_OnCall_24x7",
+        "Finance",
+        "Logistics",
+        "Human_Support",
+        "Sales_Bulk",
+    ],
+    summary: str,
+    escalation_reason: str,
+    state: Annotated[dict[str, Any], InjectedState],
+    order_id: str | None = None,
+    key_points: list[str] | None = None,
+) -> dict[str, Any]:
+    """Create a priority support ticket (TKT-XXXXX) in processed.support_tickets for human escalation."""
+    current = _current_verification(state)
+    channel = state.get("channel", "ping")
+    target_order_id = order_id.strip().upper() if order_id and order_id.strip() else current.verified_order_id
+
+    sla_map = {
+        "P1": "Immediate transfer during live hours or 24x7 On-Call Safety Specialist callback < 2 hours",
+        "P2": "Within 4 business hours (or by 11:00 AM IST next business day if after hours)",
+        "P3": (
+            "Within 24 business hours"
+            if target_desk == "Sales_Bulk"
+            else "Immediate transfer during live hours (Mon-Sat 9 AM - 8 PM IST) or by 11:00 AM IST next business day"
+        ),
+    }
+    sla_text = sla_map[priority]
+    ticket_id = _generate_id("TKT")
+    handoff_payload = {
+        "summary": summary,
+        "escalation_reason": escalation_reason,
+        "key_points": key_points or [],
+    }
+
+    engine = await _get_sql_engine()
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                """
+                INSERT INTO processed.support_tickets (
+                    ticket_id, user_id, order_id, priority, target_desk,
+                    verification_tier, channel, status, sla_text, handoff_summary
+                ) VALUES (
+                    :ticket_id, :user_id, :order_id, :priority, :target_desk,
+                    :verification_tier, :channel, 'Open', :sla_text, CAST(:handoff_summary AS jsonb)
+                )
+                """
+            ),
+            {
+                "ticket_id": ticket_id,
+                "user_id": current.verified_user_id,
+                "order_id": target_order_id,
+                "priority": priority,
+                "target_desk": target_desk,
+                "verification_tier": current.tier,
+                "channel": channel,
+                "sla_text": sla_text,
+                "handoff_summary": json.dumps(handoff_payload),
+            },
+        )
+
+    return {
+        "created": True,
+        "ticket_id": ticket_id,
+        "priority": priority,
+        "target_desk": target_desk,
+        "verification_tier": current.tier,
+        "order_id": target_order_id,
+        "sla_text": sla_text,
+    }
