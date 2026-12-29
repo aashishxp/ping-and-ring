@@ -1,4 +1,4 @@
-# AGENTS.md — Engineering Rules & Coding Standards (`ping-and-ring`)
+# AGENTS.md — Project Overview, Engineering Rules & Coding Standards
 
 This document defines the collaboration workflow, architecture conventions, and Python/SQL standards for all work in `ping-and-ring`.
 
