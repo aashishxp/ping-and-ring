@@ -14,6 +14,7 @@ from ping_and_ring.agent.state import PingAndRingAgentState
 from ping_and_ring.agent.tools import (
     calculate_order_quote,
     cancel_order_pre_dispatch,
+    check_payment_status,
     check_refund_status,
     create_support_ticket,
     escalate_to_human_agent,
@@ -38,6 +39,7 @@ SHARED_SUPPORT_TOOLS = [
     update_order_address_or_phone,
     initiate_return_or_claim,
     check_refund_status,
+    check_payment_status,
     create_support_ticket,
     escalate_to_human_agent,
 ]
@@ -192,6 +194,24 @@ class SupportResponder:
         self.tools = [*SHARED_SUPPORT_TOOLS, *(extra_tools or [])]
         self.llm_with_tools = self.llm.bind_tools(self.tools)
 
+    @staticmethod
+    def _format_handoff_context(state: dict[str, Any], channel: str) -> str:
+        """Format channel-transfer handoff context for the receiving sub-agent when applicable."""
+        handoff = state.get("handoff_summary")
+        if not isinstance(handoff, dict) or handoff.get("to_channel") != channel:
+            return ""
+
+        key_points = ", ".join(handoff.get("key_points") or []) or "None"
+        order_id = handoff.get("order_id") or "None"
+        return (
+            "\n    Channel Handoff Context (transferred from "
+            f"{handoff.get('from_channel', 'other')}):\n"
+            f"    - Reason: {handoff.get('reason', '')}\n"
+            f"    - Summary: {handoff.get('summary', '')}\n"
+            f"    - Key Points: {key_points}\n"
+            f"    - Verification Tier: {handoff.get('verification_tier', 0)} | Order ID: {order_id}\n"
+        )
+
     async def respond(self, state: dict[str, Any]) -> dict[str, Any]:
         """Generate a grounded support response or tool call using channel-appropriate formatting."""
         messages = state.get("messages", [])
@@ -201,10 +221,12 @@ class SupportResponder:
         channel = state.get("channel", settings.app_details.defaults.get("channel", "ping"))
         intent = (state.get("intent_classification") or {}).get("intent", "general")
         verification_tier = (state.get("verification") or {}).get("tier", 0)
+        handoff_context = self._format_handoff_context(state, channel)
         system_prompt = SUPPORT_RESPONDER.format(
             channel=channel,
             intent=intent,
             verification_tier=verification_tier,
+            handoff_context=handoff_context,
         )
 
         response = await self.llm_with_tools.ainvoke(

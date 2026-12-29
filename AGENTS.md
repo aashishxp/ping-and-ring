@@ -10,6 +10,7 @@ This document defines the collaboration workflow, architecture conventions, and 
   1. **Discuss first**: Before implementing non-trivial changes (new schemas, tools, state changes, or multi-file refactors), align on requirements, edge cases, and trade-offs.
   2. **Draft a phased plan**: Propose an ordered plan (e.g., Phase 1, Phase 2, ...) and wait for approval before writing code.
   3. **Implement one piece at a time**: Execute one approved step/phase at a time, verify it works, and confirm before moving to the next.
+- **Evolving `AGENTS.md`**: Whenever a new convention, guardrail, or architectural pattern is agreed upon during discussion, propose the exact rule addition and ask for user confirmation before updating `AGENTS.md`.
 
 ---
 
