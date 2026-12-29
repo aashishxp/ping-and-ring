@@ -938,6 +938,16 @@ class OrderSupportService:
                 "error": "Invalid alternate_phone. Provide a valid 10-digit Indian mobile number.",
             }
 
+        registered_phone = _normalize_indian_mobile(current.phone) if current.phone else None
+        if clean_alt_phone and registered_phone and clean_alt_phone == registered_phone:
+            return {
+                "success": False,
+                "error": (
+                    "alternate_phone matches the customer's already-registered primary mobile number. "
+                    "Ask the customer for the new 10-digit mobile number they want to add."
+                ),
+            }
+
         engine = await DatabaseSessionManager.get_sql_engine()
         async with engine.begin() as conn:
             order_row = (
