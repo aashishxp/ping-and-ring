@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from ping_and_ring.agent.schema import CustomerVerification
+from ping_and_ring.agent.schema import ChannelHandoffSummary, ChannelType, CustomerVerification
 from ping_and_ring.constants import BAREONN_KB_MANIFEST_PATH
 from ping_and_ring.db.postgres import PostgresDatabase
 from ping_and_ring.rag.vector_store import VectorStore
@@ -1463,16 +1463,49 @@ def escalate_to_human_agent(
 
 
 def build_channel_transfer_command(
-    target_channel: Literal["ping", "ring"],
+    target_channel: ChannelType,
     reason: str,
+    summary: str,
     tool_call_id: str,
+    key_points: list[str] | None = None,
+    state: dict[str, Any] | None = None,
 ) -> Command:
-    """Build a parent-graph Command to switch channels and hand off to the target sub-agent."""
+    """Build a parent-graph Command to switch channels with a structured handoff summary.
+
+    Args:
+        target_channel: Destination AI channel (``"ping"`` or ``"ring"``).
+        reason: Brief reason for transferring channels.
+        summary: Concise summary of the conversation and next step for the receiving agent.
+        tool_call_id: LangChain tool call ID for the emitted ``ToolMessage``.
+        key_points: Optional list of key IDs, SKUs, or context points to preserve.
+        state: Optional injected graph state used to preserve verification tier and order ID.
+
+    Returns:
+        A parent-graph ``Command`` updating ``channel``, ``handoff_summary``, and ``messages``.
+    """
+    current_state = state or {}
+    from_channel: ChannelType = "ping" if target_channel == "ring" else "ring"
+    raw_channel = current_state.get("channel")
+    if raw_channel in ("ping", "ring"):
+        from_channel = raw_channel
+
+    verification = CustomerVerificationService.current_verification(current_state)
+    handoff = ChannelHandoffSummary(
+        from_channel=from_channel,
+        to_channel=target_channel,
+        reason=reason,
+        summary=summary,
+        key_points=key_points or [],
+        verification_tier=verification.tier,
+        order_id=verification.verified_order_id,
+    )
+
     target_node = "ring_agent" if target_channel == "ring" else "ping_agent"
     return Command(
         goto=target_node,
         update={
             "channel": target_channel,
+            "handoff_summary": handoff.model_dump(),
             "messages": [
                 ToolMessage(
                     content=f"Transferred conversation to {target_channel} channel. Reason: {reason}",

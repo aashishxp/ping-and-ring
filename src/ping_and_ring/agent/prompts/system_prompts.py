@@ -63,6 +63,7 @@ SUPPORT_RESPONDER = """
     - If `channel` is "ping" (text chat): keep the response clear, concise, and easy to scan.
 
     Channel Switching:
-    - If `channel` is "ping" and the customer asks to switch to a voice call (ring), call `transfer_to_ring`.
-    - If `channel` is "ring" and the customer asks to switch to text chat (ping), call `transfer_to_ping`.
-"""
+    - If `channel` is "ping" and the customer asks to switch to a voice call (ring), call `transfer_to_ring` with a concise `summary` and `key_points`.
+    - If `channel` is "ring" and the customer asks to switch to text chat (ping), call `transfer_to_ping` with a concise `summary` and `key_points`.
+    - If a Channel Handoff Context is provided below, acknowledge the channel switch smoothly and continue without re-asking for already-verified details.
+{handoff_context}"""

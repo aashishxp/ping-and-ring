@@ -13,6 +13,7 @@ IntentCategory = Literal[
 ]
 
 VerificationTier = Literal[0, 1, 2]
+ChannelType = Literal["ping", "ring"]
 IndianMobile = Annotated[str, Field(pattern=r"^[6-9]\d{9}$")]
 
 EscalationPriority = Literal["P1", "P2", "P3"]
@@ -105,4 +106,25 @@ class HandoffSummary(BaseModel):
     key_points: list[str] = Field(
         default_factory=list,
         description="Important details, IDs (batch code, UTR, AWB), or context from the conversation for the human agent.",
+    )
+
+
+class ChannelHandoffSummary(BaseModel):
+    """Structured context passed between ping (text chat) and ring (voice call) sub-agents."""
+
+    from_channel: ChannelType = Field(description="Originating AI channel ('ping' or 'ring').")
+    to_channel: ChannelType = Field(description="Target AI channel ('ping' or 'ring').")
+    reason: str = Field(description="Why the conversation is transferring to the target channel.")
+    summary: str = Field(description="Concise summary of the conversation and what the customer needs next.")
+    key_points: list[str] = Field(
+        default_factory=list,
+        description="Important details, SKUs, or context to preserve across the channel switch.",
+    )
+    verification_tier: VerificationTier = Field(
+        default=0,
+        description="Highest customer verification tier completed so far (0, 1, or 2).",
+    )
+    order_id: str | None = Field(
+        default=None,
+        description="Verified or active Order ID (BO-XXXXXX) if known.",
     )
