@@ -18,14 +18,15 @@ ping-and-ring/
 │   │   └── ...             # graph.py, nodes.py, edges.py, state.py, tools.py, schema.py, ping_and_ring_agent.py
 │   ├── configs/            # YAML configuration (config.yaml, logging.yaml)
 │   ├── constants/          # Project-wide constants
-│   ├── db/                 # Async PostgreSQL engine and query/service layer
+│   ├── db/                 # Async PostgreSQL engine, query/service layer, and SQL DDL/DML (sql/ddl/, sql/dml/)
 │   ├── rag/                # Document processing, pgvector store, and RAG pipeline
 │   ├── utils/              # Shared helpers, custom exceptions, and logging
 │   ├── config.py           # Settings & secret loaders
 │   ├── schema.py           # Top-level shared schemas
 │   └── main.py             # Application entry point
-├── scripts/                # Dev/studio scripts and SQL DDL/DML (scripts/sql/ddl, scripts/sql/dml)
-├── data/                   # Reference datasets, KB docs, and scratch/TODO.md
+├── scripts/                # Dev/studio scripts, DB bootstrap SQL (enable_pgvector.sql), and one-off/seed DMLs (scripts/sql/)
+├── data/                   # Reference datasets and KB docs
+├── scratch/                # Scratch scripts and TODO.md
 ├── tests/                  # Pytest unit and integration tests
 ├── references/             # Reference materials
 ├── artifacts/              # Generated outputs (do not store source datasets or KB docs here)
@@ -46,7 +47,7 @@ ping-and-ring/
   2. **Draft a phased plan**: Propose an ordered plan (e.g., Phase 1, Phase 2, ...) and wait for approval before writing code.
   3. **Implement one piece at a time**: Execute one approved step/phase at a time, verify it works, and confirm before moving to the next.
 - **Evolving `AGENTS.md`**: Whenever a new convention, guardrail, or architectural pattern is agreed upon during discussion, propose the exact rule addition and ask for user confirmation before updating `AGENTS.md`.
-- **Backlog tracking (`data/scratch/TODO.md`)**: Record newly discussed, deferred, or skipped tasks in `data/scratch/TODO.md`, and check them off when implemented and verified.
+- **Backlog tracking (`scratch/TODO.md`)**: Record newly discussed, deferred, or skipped tasks in `scratch/TODO.md`, and check them off when implemented and verified.
 
 ---
 
@@ -101,9 +102,9 @@ ping-and-ring/
 
 ## 5. SQL & PostgreSQL Conventions
 
-- **DDL organization**:
-  - Keep one DDL file per table under `scripts/sql/ddl/<schema>/<table>.sql`.
-  - Keep DML/seed scripts under `scripts/sql/dml/` (and clean up temporary seed scripts if requested).
+- **DDL, DML & bootstrap SQL organization**:
+  - Keep one DDL file per table under `src/ping_and_ring/db/sql/ddl/<schema>/<table>.sql`, and project DML files under `src/ping_and_ring/db/sql/dml/`.
+  - Keep one-off DB-admin/bootstrap scripts (such as `enable_pgvector.sql`) and one-off/seed DMLs under `scripts/sql/` (and clean up temporary seed scripts if requested).
 - **Schema documentation**: Include `COMMENT ON TABLE` and `COMMENT ON COLUMN` descriptions on every table and column.
 - **Idempotency & safety**:
   - Use `CREATE SCHEMA IF NOT EXISTS`, `CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, and `ON CONFLICT DO NOTHING`.
