@@ -49,5 +49,7 @@ target-version = "py313"
 line-length = 120
 
 [tool.ruff.lint]
-# Enables isort (I) import sorting only
-select = ["I"]
+# Enables pycodestyle (E), Pyflakes (F), isort (I), and pyupgrade (UP)
+select = ["E", "F", "I", "UP"]
+# Line length is handled by `ruff format`; avoid false positives on long strings/URLs/comments
+ignore = ["E501"]
