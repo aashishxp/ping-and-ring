@@ -1,0 +1,56 @@
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	intent_classification(intent_classification)
+	human_escalation(human_escalation)
+	out_of_context(out_of_context)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> intent_classification;
+	intent_classification -.-> human_escalation;
+	intent_classification -.-> out_of_context;
+	intent_classification -.-> ping_agent\3a__start__;
+	intent_classification -.-> ring_agent\3a__start__;
+	ping_agent\3a__end__ -. &nbsp;end&nbsp; .-> __end__;
+	ping_agent\3a__end__ -. &nbsp;escalate&nbsp; .-> human_escalation;
+	ping_agent\3a__end__ -. &nbsp;transfer_to_ring&nbsp; .-> ring_agent\3a__start__;
+	ring_agent\3a__end__ -. &nbsp;end&nbsp; .-> __end__;
+	ring_agent\3a__end__ -. &nbsp;escalate&nbsp; .-> human_escalation;
+	ring_agent\3a__end__ -. &nbsp;transfer_to_ping&nbsp; .-> ping_agent\3a__start__;
+	human_escalation --> __end__;
+	out_of_context --> __end__;
+	subgraph ping_agent
+	ping_agent\3a__start__(<p>__start__</p>)
+	ping_agent\3aping_responder(ping_responder)
+	ping_agent\3aping_tools(ping_tools)
+	ping_agent\3a__end__(<p>__end__</p>)
+	ping_agent\3a__start__ --> ping_agent\3aping_responder;
+	ping_agent\3aping_responder -.-> ping_agent\3a__end__;
+	ping_agent\3aping_responder -. &nbsp;tools&nbsp; .-> ping_agent\3aping_tools;
+	ping_agent\3aping_tools --> ping_agent\3aping_responder;
+	end
+	subgraph ring_agent
+	ring_agent\3a__start__(<p>__start__</p>)
+	ring_agent\3aring_responder(ring_responder)
+	ring_agent\3aring_tools(ring_tools)
+	ring_agent\3a__end__(<p>__end__</p>)
+	ring_agent\3a__start__ --> ring_agent\3aring_responder;
+	ring_agent\3aring_responder -.-> ring_agent\3a__end__;
+	ring_agent\3aring_responder -. &nbsp;tools&nbsp; .-> ring_agent\3aring_tools;
+	ring_agent\3aring_tools --> ring_agent\3aring_responder;
+	end
+	classDef default fill:#f8fafc,stroke:#94a3b8,color:#0f172a,line-height:1.2
+	classDef first fill:#dcfce7,stroke:#16a34a,color:#14532d,stroke-width:2px
+	classDef last fill:#ede9fe,stroke:#7c3aed,color:#4c1d95,stroke-width:2px
+	style intent_classification fill:#dbeafe,stroke:#2563eb,color:#1e3a8a,stroke-width:2px
+	style human_escalation fill:#fef3c7,stroke:#d97706,color:#78350f,stroke-width:2px
+	style out_of_context fill:#ffe4e6,stroke:#e11d48,color:#881337,stroke-width:2px
+	style ping_agent fill:#eef2ff,stroke:#4f46e5,color:#312e81,stroke-width:2px
+	style ping_agent\3aping_responder fill:#e0e7ff,stroke:#4f46e5,color:#1e1b4b
+	style ping_agent\3aping_tools fill:#c7d2fe,stroke:#4338ca,color:#1e1b4b
+	style ring_agent fill:#ecfeff,stroke:#0891b2,color:#164e63,stroke-width:2px
+	style ring_agent\3aring_responder fill:#cffafe,stroke:#0891b2,color:#083344
+	style ring_agent\3aring_tools fill:#a5f3fc,stroke:#0e7490,color:#083344
