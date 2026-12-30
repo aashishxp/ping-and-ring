@@ -33,6 +33,7 @@ ping-and-ring/
 ├── .github/                # CI/workflow definitions
 ├── Dockerfile              # Container image definition
 ├── langgraph.json          # LangGraph CLI/server graph configuration
+├── Makefile                # Cross-platform dev, lint, format, test, and run shortcuts
 ├── pyproject.toml          # Dependencies, ruff/pytest config, and CLI entry points
 ├── .pre-commit-config.yaml # Pre-commit hooks
 └── .env.example            # Required environment variable template
@@ -47,7 +48,7 @@ ping-and-ring/
   2. **Draft a phased plan**: Propose an ordered plan (e.g., Phase 1, Phase 2, ...) and wait for approval before writing code.
   3. **Implement one piece at a time**: Execute one approved step/phase at a time, verify it works, and confirm before moving to the next.
 - **Evolving `AGENTS.md`**: Whenever a new convention, guardrail, or architectural pattern is agreed upon during discussion, propose the exact rule addition and ask for user confirmation before updating `AGENTS.md`.
-- **Backlog tracking (`scratch/TODO.md`)**: Record newly discussed, deferred, or skipped tasks in `scratch/TODO.md`, and check them off when implemented and verified.
+- **Backlog tracking (`scratch/TODO.md`)**: Maintain `scratch/TODO.md` in tabular format (`TODO`, `Completed`, and `Removed` tables with `S.No | Title | Details | Priority`). Record newly discussed, deferred, or skipped tasks in `TODO`, and append newly completed items to the bottom of `Completed`.
 
 ---
 
@@ -116,6 +117,6 @@ ping-and-ring/
 
 ## 6. Tooling & Verification
 
-- **Package & command runner**: Always use `uv run` to execute scripts/tests and `uv add` to add dependencies.
-- **Formatting & imports**: Follow `pyproject.toml` `ruff` settings (`target-version = "py313"`, `line-length = 120`, sorted imports `select = ["I"]`).
+- **Package & command runner**: Always use `uv run` to execute scripts/tests, `uv add` for runtime dependencies, and `uv add --dev` for development dependencies.
+- **Formatting & linting**: Follow `pyproject.toml` `ruff` settings (`target-version = "py313"`, `line-length = 120`, `select = ["E", "F", "I", "UP"]`, `ignore = ["E501"]`). Use `make lint-fix` → `make format` → `make check` (or the underlying `uv run ruff` / `uv run pytest` commands).
 - **Testing**: Add and run `pytest` tests in `tests/` for new tools, state transitions, and edge cases before wrapping up.
