@@ -47,9 +47,14 @@ ping-and-ring/
 │   └── studio.py           # LangGraph Studio entry point
 ├── tests/                  # Pytest unit and integration tests
 ├── references/             # Generated diagrams (agent_graph.png)
+├── .github/                # CI/workflow definitions
+├── AGENTS.md               # Engineering rules & coding standards
+├── Dockerfile              # Container image definition
 ├── langgraph.json          # LangGraph CLI/Studio configuration
 ├── Makefile                # Common dev, lint, format, test, and run shortcuts
-└── pyproject.toml          # Dependencies, ruff/pytest config, and CLI entry points
+├── pyproject.toml          # Dependencies, ruff/pytest config, and CLI entry points
+├── .pre-commit-config.yaml # Pre-commit hooks
+└── .env.example            # Required environment variable template
 ```
 
 </details>
