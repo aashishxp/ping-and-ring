@@ -48,6 +48,7 @@ ping-and-ring/
 ├── tests/                  # Pytest unit and integration tests
 ├── references/             # Generated diagrams (agent_graph.png)
 ├── langgraph.json          # LangGraph CLI/Studio configuration
+├── Makefile                # Common dev, lint, format, test, and run shortcuts
 └── pyproject.toml          # Dependencies, ruff/pytest config, and CLI entry points
 ```
 
@@ -71,7 +72,7 @@ cd ping-and-ring
 ### 2. 📦 Install Dependencies
 
 ```sh
-uv sync
+make sync   # or: uv sync
 ```
 
 ### 3. 🔑 Configure Environment Variables
@@ -119,7 +120,7 @@ uv run python scripts/ingest_documents.py --file path/to/doc.md --doc-type polic
 ### 💻 Interactive CLI
 
 ```sh
-uv run python -m ping_and_ring.main
+make run    # or: uv run python -m ping_and_ring.main
 ```
 
 ### 🧪 LangGraph Studio
@@ -127,7 +128,7 @@ uv run python -m ping_and_ring.main
 Start the local LangGraph dev server (configured via `langgraph.json` -> `scripts/studio.py:graph`):
 
 ```sh
-uv run langgraph dev
+make studio # or: uv run langgraph dev
 ```
 
 ### 🖼️ Regenerate Agent Graph Diagram
@@ -138,12 +139,23 @@ uv run python scripts/generate_agent_graph.py
 
 ## 🛠️ Development & Checks
 
-Run linting, formatting checks, and tests using `uv`:
+Common tasks are wrapped in `Makefile` (run `make` or `make help` to list all targets):
 
 ```sh
-uv run ruff check .
-uv run ruff format --check .
-uv run pytest
+make lint-fix   # Auto-fix lint issues (e.g., import sorting)
+make format     # Format code with ruff
+make check      # Run ruff lint checks + pytest suite
+make test       # Run pytest suite only
+make pre-commit # Run pre-commit hooks on all files
+make clean      # Remove local test, lint, and build caches
+```
+
+Or run the underlying `uv` commands directly:
+
+```sh
+uv run ruff check src tests scripts
+uv run ruff format --check src tests scripts
+uv run pytest -v
 ```
 
 To enable pre-commit hooks (`ruff-check`, `ruff-format`, `uv-lock`):
