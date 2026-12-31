@@ -18,7 +18,62 @@ Autonomous AI customer support agent for **BareONN** capable of both text chatti
 
 ## 🏗️ Architecture
 
+![Agent Graph](references/agent_graph.png)
+
+> For a detailed graph (including sub-agent internals), [click here](references/agent_graph_detailed.png).
+
+<details>
+<summary>🔍 Interactive Mermaid Graph (Overview)</summary>
+
 <!-- AGENT_GRAPH_START -->
+```mermaid
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	intent_classification(intent_classification)
+	human_escalation(human_escalation)
+	out_of_context(out_of_context)
+	ping_agent(ping_agent)
+	ring_agent(ring_agent)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> intent_classification;
+	intent_classification -.-> human_escalation;
+	intent_classification -.-> out_of_context;
+	intent_classification -.-> ping_agent;
+	intent_classification -.-> ring_agent;
+	ping_agent -. &nbsp;end&nbsp; .-> __end__;
+	ping_agent -. &nbsp;escalate&nbsp; .-> human_escalation;
+	ping_agent -. &nbsp;transfer_to_ring&nbsp; .-> ring_agent;
+	ring_agent -. &nbsp;end&nbsp; .-> __end__;
+	ring_agent -. &nbsp;escalate&nbsp; .-> human_escalation;
+	ring_agent -. &nbsp;transfer_to_ping&nbsp; .-> ping_agent;
+	human_escalation --> __end__;
+	out_of_context --> __end__;
+	classDef default fill:#f8fafc,stroke:#94a3b8,color:#0f172a,line-height:1.2
+	classDef first fill:#dcfce7,stroke:#16a34a,color:#14532d,stroke-width:2px
+	classDef last fill:#ede9fe,stroke:#7c3aed,color:#4c1d95,stroke-width:2px
+	classDef pingNode fill:#e0e7ff,stroke:#4f46e5,color:#1e1b4b
+	classDef pingTools fill:#c7d2fe,stroke:#4338ca,color:#1e1b4b
+	classDef ringNode fill:#cffafe,stroke:#0891b2,color:#083344
+	classDef ringTools fill:#a5f3fc,stroke:#0e7490,color:#083344
+	style intent_classification fill:#dbeafe,stroke:#2563eb,color:#1e3a8a,stroke-width:2px
+	style human_escalation fill:#fef3c7,stroke:#d97706,color:#78350f,stroke-width:2px
+	style out_of_context fill:#ffe4e6,stroke:#e11d48,color:#881337,stroke-width:2px
+	style ping_agent fill:#eef2ff,stroke:#4f46e5,color:#312e81,stroke-width:2px
+	style ring_agent fill:#ecfeff,stroke:#0891b2,color:#164e63,stroke-width:2px
+```
+<!-- AGENT_GRAPH_END -->
+
+</details>
+
+<details>
+<summary>🔎 Interactive Mermaid Graph (Detailed)</summary>
+
+<!-- AGENT_GRAPH_DETAILED_START -->
 ```mermaid
 ---
 config:
@@ -46,8 +101,8 @@ graph TD;
 	out_of_context --> __end__;
 	subgraph ping_agent
 	ping_agent\3a__start__(<p>__start__</p>)
-	ping_agent\3aping_responder(ping_responder)
-	ping_agent\3aping_tools(ping_tools)
+	ping_agent\3aping_responder(ping_responder):::pingNode
+	ping_agent\3aping_tools(ping_tools):::pingTools
 	ping_agent\3a__end__(<p>__end__</p>)
 	ping_agent\3a__start__ --> ping_agent\3aping_responder;
 	ping_agent\3aping_responder -.-> ping_agent\3a__end__;
@@ -56,8 +111,8 @@ graph TD;
 	end
 	subgraph ring_agent
 	ring_agent\3a__start__(<p>__start__</p>)
-	ring_agent\3aring_responder(ring_responder)
-	ring_agent\3aring_tools(ring_tools)
+	ring_agent\3aring_responder(ring_responder):::ringNode
+	ring_agent\3aring_tools(ring_tools):::ringTools
 	ring_agent\3a__end__(<p>__end__</p>)
 	ring_agent\3a__start__ --> ring_agent\3aring_responder;
 	ring_agent\3aring_responder -.-> ring_agent\3a__end__;
@@ -67,17 +122,19 @@ graph TD;
 	classDef default fill:#f8fafc,stroke:#94a3b8,color:#0f172a,line-height:1.2
 	classDef first fill:#dcfce7,stroke:#16a34a,color:#14532d,stroke-width:2px
 	classDef last fill:#ede9fe,stroke:#7c3aed,color:#4c1d95,stroke-width:2px
+	classDef pingNode fill:#e0e7ff,stroke:#4f46e5,color:#1e1b4b
+	classDef pingTools fill:#c7d2fe,stroke:#4338ca,color:#1e1b4b
+	classDef ringNode fill:#cffafe,stroke:#0891b2,color:#083344
+	classDef ringTools fill:#a5f3fc,stroke:#0e7490,color:#083344
 	style intent_classification fill:#dbeafe,stroke:#2563eb,color:#1e3a8a,stroke-width:2px
 	style human_escalation fill:#fef3c7,stroke:#d97706,color:#78350f,stroke-width:2px
 	style out_of_context fill:#ffe4e6,stroke:#e11d48,color:#881337,stroke-width:2px
 	style ping_agent fill:#eef2ff,stroke:#4f46e5,color:#312e81,stroke-width:2px
-	style ping_agent\3aping_responder fill:#e0e7ff,stroke:#4f46e5,color:#1e1b4b
-	style ping_agent\3aping_tools fill:#c7d2fe,stroke:#4338ca,color:#1e1b4b
 	style ring_agent fill:#ecfeff,stroke:#0891b2,color:#164e63,stroke-width:2px
-	style ring_agent\3aring_responder fill:#cffafe,stroke:#0891b2,color:#083344
-	style ring_agent\3aring_tools fill:#a5f3fc,stroke:#0e7490,color:#083344
 ```
-<!-- AGENT_GRAPH_END -->
+<!-- AGENT_GRAPH_DETAILED_END -->
+
+</details>
 
 <details>
 <summary>📁 Project Structure</summary>
@@ -105,7 +162,7 @@ ping-and-ring/
 │   ├── ingest_documents.py
 │   └── studio.py           # LangGraph Studio entry point
 ├── tests/                  # Pytest unit and integration tests
-├── references/             # Generated diagrams (agent_graph.png, agent_graph.mmd)
+├── references/             # Generated diagrams (agent_graph.png, agent_graph_detailed.png)
 ├── .github/                # CI/workflow definitions
 ├── AGENTS.md               # Engineering rules & coding standards
 ├── Dockerfile              # Container image definition
@@ -198,7 +255,7 @@ make studio # or: uv run langgraph dev
 ### 🖼️ Regenerate Agent Graph Diagram
 
 ```sh
-uv run python scripts/generate_agent_graph.py
+make graph  # or: uv run python scripts/generate_agent_graph.py
 ```
 
 ## 🛠️ Development & Checks
