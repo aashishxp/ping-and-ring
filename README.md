@@ -218,7 +218,7 @@ Required and optional variables:
 1. **Enable `pgvector` in PostgreSQL**: Install the `pgvector` extension on your PostgreSQL server, then run `scripts/sql/enable_pgvector.sql` to create the `vector` schema, configure `search_path`, and enable the extension (`CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA vector;`).
 2. **Create Tables**: Apply the SQL DDL scripts under `src/ping_and_ring/db/sql/ddl/vector/` and `src/ping_and_ring/db/sql/ddl/processed/` to your PostgreSQL database.
 3. **Get the Knowledge Base Data**: Ensure the BareONN knowledge base files are placed in `data/bareonn_kb/` (with Markdown docs under `data/bareonn_kb/docs/`):
-   - 📦 **Public starter dataset**: Download [bareonn_kb.zip](https://github.com/aashishxp/datasets/blob/main/bareonn_kb.zip) and extract it into `data/bareonn_kb/`.
+   - 📦 **Public starter dataset**: Download [bareonn_kb.zip](https://github.com/aashishxp/datasets/blob/main/bareonn_kb.zip) and extract it into `data/` (so `data/bareonn_kb/docs/` and `data/bareonn_kb/kb_manifest.json` exist).
    - ☁️ **S3-compatible object storage** *(optional)*: If you host the files in an S3 bucket, sync them with:
 
 ```sh
