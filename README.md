@@ -18,9 +18,12 @@ Autonomous AI customer support agent for **BareONN** capable of both text chatti
 
 ## 🏗️ Architecture
 
-![Agent Graph](references/agent_graph.png)
-
-> For a detailed graph (including sub-agent internals), [click here](references/agent_graph_detailed.png).
+<p align="center">
+  <img src="references/agent_graph.png" alt="Agent Graph" />
+</p>
+<p align="center">
+  <sub>For a detailed PNG graph (including sub-agent internals), <a href="references/agent_graph_detailed.png">click here</a>.</sub>
+</p>
 
 <details>
 <summary>🔍 Interactive Mermaid Graph (Overview)</summary>
