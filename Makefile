@@ -6,10 +6,10 @@ PYTHON_DIRS := src tests scripts
 
 # Run `help` when `make` is invoked without arguments
 .DEFAULT_GOAL := help
-.PHONY: help sync lint lint-fix format test check pre-commit run studio clean
+.PHONY: help sync lint lint-fix format test check pre-commit run studio graph clean
 
 help:
-	@echo "Targets: sync, lint, lint-fix, format, test, check, pre-commit, run, studio, clean"
+	@echo "Targets: sync, lint, lint-fix, format, test, check, pre-commit, run, studio, graph, clean"
 
 # --- Environment ---
 
@@ -51,6 +51,10 @@ run:
 # Launch LangGraph Studio dev server
 studio:
 	$(UV) run langgraph dev
+
+# Regenerate agent_graph.{mmd,png} and sync Mermaid diagram in README.md
+graph:
+	$(UV) run python scripts/generate_agent_graph.py
 
 # --- Cleanup ---
 
