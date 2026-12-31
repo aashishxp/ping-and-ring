@@ -27,6 +27,7 @@ llm:
 task_llm_mapping:
   classify_intent:
     tier: "fast"
+    max_prior_messages: 6
   out_of_context:
     tier: "fast"
   human_escalation:

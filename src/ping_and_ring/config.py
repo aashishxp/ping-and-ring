@@ -40,9 +40,10 @@ class AppSettings:
         # 4. Instantiate the configured embedding model
         self.embedding_model = self._init_embedding_model()
 
-        # 5. Map tasks to LLMs based on the configuration
+        # 5. Map tasks to LLMs and expose task-specific configs
+        self.task_configs = self._raw_config.get("task_llm_mapping", {})
         self.task_llm_mapping = {}
-        for task, config in self._raw_config.get("task_llm_mapping", {}).items():
+        for task, config in self.task_configs.items():
             tier = config.get("tier")
             if tier not in self.llm_performance_tiers:
                 raise ValueError(f"Unknown performance tier '{tier}' for task '{task}'")

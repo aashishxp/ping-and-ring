@@ -48,9 +48,10 @@ SHARED_SUPPORT_TOOLS = [
 class IntentClassifier:
     def __init__(self):
         self.llm = settings.task_llm_mapping.get("classify_intent", settings.fast_llm)
+        self.max_prior_messages: int = settings.task_configs.get("classify_intent", {}).get("max_prior_messages", 6)
 
     @staticmethod
-    def _build_classification_input(messages: list[Any], max_prior_messages: int = 6) -> HumanMessage:
+    def _build_classification_input(messages: list[Any], max_prior_messages: int) -> HumanMessage:
         """Build a context-aware classification prompt from recent conversation turns and the latest message."""
         latest_message = messages[-1]
         latest_content = getattr(latest_message, "content", str(latest_message))
@@ -84,7 +85,7 @@ class IntentClassifier:
         if not messages:
             raise ValueError("Cannot classify intent without a human message.")
 
-        classification_input = self._build_classification_input(messages)
+        classification_input = self._build_classification_input(messages, max_prior_messages=self.max_prior_messages)
         structured_llm = self.llm.with_structured_output(IntentClassification)
 
         intent_classification = await structured_llm.ainvoke(
