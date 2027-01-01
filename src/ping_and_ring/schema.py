@@ -62,6 +62,11 @@ class SecretSettings(BaseSettings):
             query={"sslmode": "require", "channel_binding": "require"},
         )
 
+    @property
+    def psycopg_connection_uri(self) -> str:
+        """Return a libpq/psycopg-compatible connection URI string with credentials."""
+        return self.connection_url.render_as_string(hide_password=False)
+
     # Instructs Pydantic to look for the file path provided by constants.py
     model_config = SettingsConfigDict(
         env_file=ENV_FILE_PATH,

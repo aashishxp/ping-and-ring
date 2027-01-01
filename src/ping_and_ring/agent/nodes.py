@@ -48,9 +48,10 @@ SHARED_SUPPORT_TOOLS = [
 class IntentClassifier:
     def __init__(self):
         self.llm = settings.task_llm_mapping.get("classify_intent", settings.fast_llm)
+        self.max_prior_messages: int = settings.task_configs.get("classify_intent", {}).get("max_prior_messages", 6)
 
     @staticmethod
-    def _build_classification_input(messages: list[Any], max_prior_messages: int = 6) -> HumanMessage:
+    def _build_classification_input(messages: list[Any], max_prior_messages: int) -> HumanMessage:
         """Build a context-aware classification prompt from recent conversation turns and the latest message."""
         latest_message = messages[-1]
         latest_content = getattr(latest_message, "content", str(latest_message))
@@ -75,7 +76,7 @@ class IntentClassifier:
             content=f"Recent conversation:\n{context_block}\n\nLatest customer message:\n{latest_content}"
         )
 
-    def classify_intent(
+    async def classify_intent(
         self,
         state: PingAndRingAgentState,
     ) -> dict:
@@ -84,10 +85,10 @@ class IntentClassifier:
         if not messages:
             raise ValueError("Cannot classify intent without a human message.")
 
-        classification_input = self._build_classification_input(messages)
+        classification_input = self._build_classification_input(messages, max_prior_messages=self.max_prior_messages)
         structured_llm = self.llm.with_structured_output(IntentClassification)
 
-        intent_classification = structured_llm.invoke(
+        intent_classification = await structured_llm.ainvoke(
             [
                 SystemMessage(content=INTENT_CLASSIFIER),
                 classification_input,
@@ -104,7 +105,7 @@ class OutOfContextHandler:
     def __init__(self):
         self.llm = settings.task_llm_mapping.get("out_of_context", settings.fast_llm)
 
-    def handle_out_of_context(
+    async def handle_out_of_context(
         self,
         state: PingAndRingAgentState,
     ) -> dict:
@@ -117,7 +118,7 @@ class OutOfContextHandler:
         system_prompt = OUT_OF_CONTEXT_RESPONDER.format(channel=channel)
 
         chain = self.llm | StrOutputParser()
-        response_text = chain.invoke(
+        response_text = await chain.ainvoke(
             [
                 SystemMessage(content=system_prompt),
                 latest_message,
@@ -152,7 +153,7 @@ class EscalationHandler:
                 lines.append(f"Message: {content}")
         return "\n".join(lines)
 
-    def handle_escalation(
+    async def handle_escalation(
         self,
         state: PingAndRingAgentState,
     ) -> dict:
@@ -163,7 +164,7 @@ class EscalationHandler:
 
         transcript = self._format_conversation(messages)
         structured_llm = self.llm.with_structured_output(HandoffSummary)
-        handoff_summary = structured_llm.invoke(
+        handoff_summary = await structured_llm.ainvoke(
             [
                 SystemMessage(content=HANDOFF_SUMMARIZER),
                 HumanMessage(content=f"Conversation history:\n{transcript}"),

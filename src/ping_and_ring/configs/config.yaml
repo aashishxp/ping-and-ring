@@ -27,6 +27,7 @@ llm:
 task_llm_mapping:
   classify_intent:
     tier: "fast"
+    max_prior_messages: 6
   out_of_context:
     tier: "fast"
   human_escalation:
@@ -54,6 +55,17 @@ embedding:
 sql_database:
   defaults:
     name: "ping_and_ring_database"
+
+memory:
+  defaults:
+    schema_name: "memory"
+  checkpointer:
+    defaults:
+      pool_min_size: 1
+      pool_max_size: 10
+      pool_timeout: 30.0
+  store:
+    defaults: {}
 
 vector_store:
   defaults:
