@@ -28,6 +28,9 @@ class AppSettings:
         self.llm_performance_tiers = self._raw_config["llm"]["performance_tiers"]
         self.embedding_defaults = self._raw_config["embedding"]["defaults"]
         self.database_defaults = self._raw_config["sql_database"]["defaults"]
+        self.memory_defaults = self._raw_config["memory"]["defaults"]
+        self.checkpointer_defaults = self._raw_config["memory"]["checkpointer"]["defaults"]
+        self.store_defaults = self._raw_config["memory"].get("store", {}).get("defaults", {})
         self.vector_store_defaults = self._raw_config["vector_store"]["defaults"]
         self.object_storage_defaults = self._raw_config["object_storage"]["defaults"]
         self.rag_defaults = self._raw_config["rag"]["defaults"]

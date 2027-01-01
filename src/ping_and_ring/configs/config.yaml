@@ -56,6 +56,17 @@ sql_database:
   defaults:
     name: "ping_and_ring_database"
 
+memory:
+  defaults:
+    schema_name: "memory"
+  checkpointer:
+    defaults:
+      pool_min_size: 1
+      pool_max_size: 10
+      pool_timeout: 30.0
+  store:
+    defaults: {}
+
 vector_store:
   defaults:
     name: "ping_and_ring_vector_store"
